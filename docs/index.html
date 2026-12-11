@@ -1,0 +1,698 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>pr-review: review a GitHub PR with your agent, in a local page</title>
+    <meta name="description" content="An agent skill that prepares a pull request for reading: logical groups, use cases, behaviour checked against the code. You review in the browser, and nothing goes to GitHub before your click." />
+    <meta property="og:title" content="pr-review" />
+    <meta property="og:description" content="Review a GitHub PR with your agent, in a local page. Nothing goes to GitHub before your click." />
+    <meta property="og:image" content="https://c18t-com.github.io/pr-review/home.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235b3fc4'/%3E%3Cpath d='M9 16.5l5 5 9-10' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+    <link rel="preload" href="fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <style>
+      @font-face {
+        font-family: 'Bricolage Grotesque';
+        font-weight: 500 700;
+        font-display: swap;
+        src: url('fonts/bricolage-grotesque-latin.woff2') format('woff2');
+      }
+      /* Same colours as the review page (ui/app.css): the landing and the screenshots are one world */
+      :root {
+        color-scheme: light dark;
+        --bg: light-dark(oklch(0.985 0.003 285), oklch(0.185 0.012 285));
+        --raise: light-dark(oklch(1 0 0), oklch(0.225 0.014 285));
+        --line: light-dark(oklch(0.895 0.009 285), oklch(0.31 0.016 285));
+        --text: light-dark(oklch(0.25 0.02 285), oklch(0.93 0.008 285));
+        --muted: light-dark(oklch(0.46 0.02 285), oklch(0.72 0.015 285));
+        --accent: light-dark(oklch(0.48 0.2 285), oklch(0.78 0.12 285));
+        --accent-bg: light-dark(oklch(0.945 0.035 285), oklch(0.29 0.06 285));
+        --on-accent: light-dark(oklch(1 0 0), oklch(0.17 0.03 285));
+        --add: light-dark(oklch(0.955 0.045 150), oklch(0.265 0.045 150));
+        --add-ink: light-dark(oklch(0.42 0.12 150), oklch(0.8 0.14 150));
+        --del: light-dark(oklch(0.955 0.03 25), oklch(0.27 0.05 25));
+        --del-ink: light-dark(oklch(0.5 0.17 25), oklch(0.78 0.13 25));
+        --tk-key: light-dark(oklch(0.45 0.19 330), oklch(0.78 0.13 330));
+        --tk-fn: light-dark(oklch(0.42 0.1 205), oklch(0.8 0.09 200));
+        /* The stage the screenshots stand on: the accent, deepened, in both themes */
+        --stage: light-dark(oklch(0.34 0.15 285), oklch(0.27 0.1 285));
+        --on-stage: oklch(0.975 0.012 285);
+        --on-stage-muted: oklch(0.86 0.055 285);
+        --stage-line: oklch(1 0 0 / 0.16);
+        --display: 'Bricolage Grotesque', system-ui, sans-serif;
+        --sans: system-ui, -apple-system, 'Segoe UI', sans-serif;
+        --mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
+        --ease: cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        scroll-behavior: smooth;
+        scrollbar-color: var(--muted) transparent;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font: 400 1.0625rem/1.55 var(--sans);
+        -webkit-text-size-adjust: 100%;
+      }
+      h1,
+      h2,
+      h3,
+      p,
+      ol,
+      dl,
+      dd,
+      pre,
+      figure {
+        margin: 0;
+      }
+      ol {
+        padding: 0;
+        list-style: none;
+      }
+      h1,
+      h2,
+      h3,
+      dt {
+        font-family: var(--display);
+        font-weight: 700;
+        text-wrap: balance;
+      }
+      a {
+        color: inherit;
+        text-underline-offset: 0.22em;
+        text-decoration-thickness: 1px;
+      }
+      a:hover {
+        text-decoration-thickness: 2px;
+      }
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 3px;
+        border-radius: 4px;
+      }
+      ::selection {
+        background: var(--accent);
+        color: var(--on-accent);
+      }
+      code,
+      pre {
+        font-family: var(--mono);
+        font-size: 0.9em;
+      }
+      img {
+        display: block;
+        max-width: 100%;
+        height: auto;
+      }
+      .wrap {
+        max-width: 78rem;
+        margin-inline: auto;
+        padding-inline: clamp(1.25rem, 5vw, 3.5rem);
+      }
+
+      .top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding-block: 1.5rem;
+      }
+      .mark {
+        display: flex;
+        align-items: center;
+        gap: 0.625rem;
+        font: 700 1.1875rem var(--display);
+        letter-spacing: -0.01em;
+      }
+      .mark svg {
+        width: 1.625rem;
+        height: 1.625rem;
+      }
+      .top a {
+        font-size: 0.9375rem;
+      }
+
+      /* Hero: the headline runs the full width, the proof sheet answers it */
+      .hero {
+        padding-block: clamp(2rem, 6vw, 4.5rem) clamp(4rem, 9vw, 7rem);
+      }
+      h1 {
+        max-width: 17ch;
+        font-size: clamp(3rem, 10.5vw, 6rem);
+        line-height: 0.94;
+        letter-spacing: -0.035em;
+      }
+      .pitch {
+        display: grid;
+        gap: 3rem;
+        margin-top: clamp(2rem, 5vw, 3.5rem);
+      }
+      /* Lets the command and the diff scroll inside their column instead of widening the page */
+      .pitch > * {
+        min-width: 0;
+      }
+      .lede {
+        max-width: 36ch;
+        font-size: clamp(1.1875rem, 2vw, 1.375rem);
+        line-height: 1.42;
+        text-wrap: pretty;
+      }
+      .cmd {
+        display: flex;
+        margin-top: 2rem;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--raise);
+        overflow: hidden;
+      }
+      .cmd pre {
+        flex: 1;
+        min-width: 0;
+        padding: 0.9375rem 1.125rem;
+        font-size: 0.8125rem;
+        line-height: 1.7;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .cmd button {
+        flex: none;
+        min-width: 5.5rem;
+        padding-inline: 1.125rem;
+        border: 0;
+        background: var(--accent);
+        color: var(--on-accent);
+        font: 700 1rem var(--display);
+        cursor: pointer;
+        transition: background-color 0.2s;
+      }
+      .cmd button:hover {
+        background: color-mix(in oklch, var(--accent), var(--text) 18%);
+      }
+      .cmd button:active {
+        translate: 0 1px;
+      }
+      .cmd button:focus-visible {
+        outline-offset: -5px;
+        outline-color: var(--on-accent);
+      }
+      .then {
+        margin-top: 1rem;
+        color: var(--muted);
+        font-size: 0.9375rem;
+      }
+      .then code {
+        color: var(--text);
+      }
+
+      /* The proof sheet: a line of the diff, and what the change claims about it */
+      .sheet {
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        background: var(--raise);
+        box-shadow:
+          0 1px 2px oklch(0 0 0 / 0.06),
+          0 2.5rem 4rem -2.5rem light-dark(oklch(0 0 0 / 0.3), oklch(0 0 0 / 0.7));
+        font-size: 0.9375rem;
+        overflow: hidden;
+      }
+      .sheet figcaption {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 0.75rem 1.25rem;
+        border-bottom: 1px solid var(--line);
+        color: var(--muted);
+        font-size: 0.875rem;
+      }
+      .sheet figcaption code {
+        color: var(--text);
+        font-size: 0.8125rem;
+      }
+      .diff {
+        padding-block: 0.625rem;
+        border-bottom: 1px solid var(--line);
+        font: 0.8125rem/1.9 var(--mono);
+        overflow-x: auto;
+        scrollbar-width: thin;
+      }
+      .diff div {
+        display: grid;
+        grid-template-columns: 3rem 1.25rem 1fr;
+        min-width: max-content;
+        padding-right: 1.25rem;
+        white-space: pre;
+      }
+      .diff i {
+        color: var(--muted);
+        font-style: normal;
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+        padding-right: 0.75rem;
+      }
+      .diff .del {
+        background: var(--del);
+      }
+      .diff .add {
+        background: var(--add);
+      }
+      .diff .del b {
+        color: var(--del-ink);
+      }
+      .diff .add b {
+        color: var(--add-ink);
+      }
+      .diff .k {
+        color: var(--tk-key);
+      }
+      .diff .f {
+        color: var(--tk-fn);
+      }
+      .claim + .claim {
+        border-top: 1px solid var(--line);
+      }
+      .claim > summary {
+        display: grid;
+        grid-template-columns: auto 1fr auto;
+        gap: 0.75rem;
+        align-items: baseline;
+        padding: 0.9375rem 1.25rem;
+        cursor: pointer;
+        list-style: none;
+        font-weight: 600;
+        line-height: 1.4;
+      }
+      .claim > summary::-webkit-details-marker {
+        display: none;
+      }
+      .claim > summary::after {
+        content: '';
+        align-self: center;
+        width: 0.5rem;
+        height: 0.5rem;
+        border: solid var(--muted);
+        border-width: 0 1.5px 1.5px 0;
+        rotate: 45deg;
+        translate: 0 -2px;
+        transition: rotate 0.3s var(--ease);
+      }
+      .claim[open] > summary::after {
+        rotate: 225deg;
+        translate: 0 2px;
+      }
+      .claim > summary:hover::after {
+        border-color: var(--accent);
+      }
+      .pill {
+        padding: 0.125rem 0.6875rem;
+        border-radius: 99px;
+        background: var(--accent-bg);
+        color: var(--accent);
+        font-size: 0.8125rem;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .pill.proven {
+        background: var(--add);
+        color: var(--add-ink);
+      }
+      .pill.contradicted {
+        background: var(--del);
+        color: var(--del-ink);
+      }
+      .claim p {
+        max-width: 60ch;
+        padding: 0 1.25rem 0.75rem;
+        color: var(--muted);
+      }
+      .claim .refs {
+        padding-bottom: 1.125rem;
+        font-size: 0.8125rem;
+      }
+      .claim .refs code {
+        display: block;
+        color: var(--text);
+      }
+
+      /* One authored moment: the diff lands, then each verdict is stamped in turn */
+      @media (prefers-reduced-motion: no-preference) {
+        .diff .del,
+        .diff .add {
+          animation: tint 0.6s 0.3s var(--ease) backwards;
+        }
+        .diff .add {
+          animation-delay: 0.45s;
+        }
+        .claim {
+          animation: rise 0.8s var(--ease) backwards;
+          animation-delay: calc(0.7s + var(--i) * 0.28s);
+        }
+        .claim .pill {
+          animation: stamp 0.55s var(--ease) backwards;
+          animation-delay: calc(0.95s + var(--i) * 0.28s);
+        }
+        @keyframes tint {
+          from {
+            background: transparent;
+          }
+        }
+        @keyframes rise {
+          from {
+            opacity: 0;
+            translate: 0 0.625rem;
+          }
+        }
+        @keyframes stamp {
+          from {
+            opacity: 0;
+            scale: 1.35;
+            filter: blur(4px);
+          }
+        }
+      }
+
+      /* Stage: the review, step by step, on the deepened accent */
+      .stage {
+        padding-block: clamp(4rem, 9vw, 7.5rem);
+        background: var(--stage);
+        color: var(--on-stage);
+      }
+      .stage ::selection {
+        background: var(--on-stage);
+        color: var(--stage);
+      }
+      .stage :focus-visible {
+        outline-color: var(--on-stage);
+      }
+      h2 {
+        font-size: clamp(2.25rem, 5.6vw, 4rem);
+        line-height: 1;
+        letter-spacing: -0.03em;
+      }
+      .stage .note {
+        margin-top: 1rem;
+        color: var(--on-stage-muted);
+      }
+      .steps {
+        display: grid;
+        gap: clamp(3.5rem, 8vw, 6.5rem);
+        margin-top: clamp(3rem, 6vw, 5rem);
+        counter-reset: step;
+      }
+      .steps li {
+        display: grid;
+        gap: 1.75rem;
+        counter-increment: step;
+      }
+      .steps h3 {
+        font-size: clamp(1.5rem, 2.6vw, 1.875rem);
+        line-height: 1.1;
+        letter-spacing: -0.02em;
+      }
+      .steps h3::before {
+        content: counter(step);
+        display: grid;
+        place-items: center;
+        width: 2.25rem;
+        height: 2.25rem;
+        margin-bottom: 1.125rem;
+        border: 1.5px solid var(--stage-line);
+        border-radius: 50%;
+        font-size: 1rem;
+        letter-spacing: 0;
+      }
+      .steps p {
+        max-width: 40ch;
+        margin-top: 0.75rem;
+        color: var(--on-stage-muted);
+      }
+      .steps img {
+        border-radius: 12px;
+        box-shadow:
+          0 0 0 1px var(--stage-line),
+          0 2rem 3.5rem -1.5rem oklch(0.12 0.08 285 / 0.75);
+      }
+
+      /* Gains: an index, term then what it means for you */
+      .gains-band {
+        padding-block: clamp(4rem, 9vw, 7.5rem);
+      }
+      .gains {
+        margin-top: clamp(2rem, 5vw, 3.5rem);
+        border-bottom: 1px solid var(--line);
+      }
+      .gains div {
+        display: grid;
+        gap: 0.375rem 3rem;
+        padding-block: 1.375rem;
+        border-top: 1px solid var(--line);
+      }
+      .gains dt {
+        font-size: clamp(1.25rem, 2.2vw, 1.5rem);
+        line-height: 1.15;
+        letter-spacing: -0.015em;
+      }
+      .gains dd {
+        max-width: 62ch;
+        color: var(--muted);
+        text-wrap: pretty;
+      }
+
+      /* Close: the command again, and what it needs */
+      .close {
+        padding-block: clamp(4rem, 9vw, 7rem);
+        border-top: 1px solid var(--line);
+      }
+      .close .cmd {
+        max-width: 52rem;
+        margin-top: 2.25rem;
+      }
+      .needs {
+        display: grid;
+        gap: 2rem 4rem;
+        margin-top: 3rem;
+      }
+      .needs h3 {
+        margin-bottom: 0.5rem;
+        font-size: 1.1875rem;
+        letter-spacing: -0.01em;
+      }
+      .needs p {
+        max-width: 46ch;
+        color: var(--muted);
+        font-size: 1rem;
+      }
+      .needs code {
+        color: var(--text);
+      }
+      footer {
+        padding-block: 2rem 3rem;
+        color: var(--muted);
+        font-size: 0.9375rem;
+      }
+
+      @media (min-width: 64rem) {
+        .pitch {
+          grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr);
+          gap: 3.5rem;
+          align-items: start;
+        }
+        .steps li {
+          grid-template-columns: 20rem minmax(0, 1fr);
+          gap: 4rem;
+          align-items: start;
+        }
+        .steps li > div {
+          position: sticky;
+          top: 2.5rem;
+        }
+        .gains div {
+          grid-template-columns: 24rem minmax(0, 1fr);
+          align-items: baseline;
+        }
+        .needs {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="wrap top">
+      <span class="mark">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--accent)" /><path d="M9 16.5l5 5 9-10" fill="none" stroke="var(--on-accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        pr-review
+      </span>
+      <a href="https://github.com/c18t-com/pr-review">Source on GitHub</a>
+    </header>
+
+    <main>
+      <section class="wrap hero">
+        <h1>Review a pull request with your agent.</h1>
+        <div class="pitch">
+          <div>
+            <p class="lede">It prepares the reading and checks what the change claims against the code. You review in a local page, and nothing goes to GitHub before your click.</p>
+            <div class="cmd">
+              <pre>git clone https://github.com/c18t-com/pr-review \
+  ~/.claude/skills/pr-review</pre>
+              <button type="button" data-copy>Copy</button>
+            </div>
+            <p class="then">Then <code>/pr-review 280</code> from a clone of the PR's repository. <a href="#install">What it needs</a></p>
+          </div>
+
+          <figure class="sheet">
+            <figcaption><span>A made-up PR, as the page reads it</span><code>src/orders/create.ts</code></figcaption>
+            <div class="diff" role="img" aria-label="Diff: line 17 changes from awaiting the save of the order to not awaiting it">
+              <div><i>16</i><b> </b><span><span class="k">await</span> wallet.<span class="f">debit</span>(userId, total)</span></div>
+              <div class="del"><i>17</i><b>-</b><span><span class="k">const</span> order = <span class="k">await</span> orders.<span class="f">save</span>({ userId, total })</span></div>
+              <div class="add"><i>17</i><b>+</b><span><span class="k">void</span> orders.<span class="f">save</span>({ userId, total })</span></div>
+              <div class="add"><i>18</i><b>+</b><span><span class="k">const</span> order = <span class="k">await</span> orders.<span class="f">findLatest</span>(userId)</span></div>
+            </div>
+            <details class="claim" style="--i: 0" open>
+              <summary><span class="pill contradicted">Contradicted</span><span>With enough balance, the order is saved then confirmed.</span></summary>
+              <p>The save is no longer awaited: the order is confirmed from the latest order found, which can be read before the save lands.</p>
+              <p class="refs"><code>src/orders/create.ts:17-18</code></p>
+            </details>
+            <details class="claim" style="--i: 1">
+              <summary><span class="pill">Not proven</span><span>Once the missing amount is paid, the order is confirmed.</span></summary>
+              <p>Nothing resumes the order after the payment: opening a payment only returns its link, and no test covers the return from payment.</p>
+              <p class="refs"><code>src/payments/open.ts:8-15</code></p>
+            </details>
+            <details class="claim" style="--i: 2">
+              <summary><span class="pill proven">Proven</span><span>With a balance below the total, the order asks for the missing amount.</span></summary>
+              <p>The order computes the missing amount as the total minus the balance and returns it with a payment link. A test orders with a short balance and expects that amount.</p>
+              <p class="refs"><code>src/orders/create.ts:12-14</code><code>create.test.ts: asks for the missing amount when the balance is short</code></p>
+            </details>
+          </figure>
+        </div>
+      </section>
+
+      <section class="stage">
+        <div class="wrap">
+          <h2>How a review goes</h2>
+          <p class="note">Screenshots show a made-up PR.</p>
+          <ol class="steps">
+            <li>
+              <div>
+                <h3>Start from a map of the change</h3>
+                <p>A summary, the reading path by group and by area of the repository, and the behaviour that needs a look before anything else.</p>
+              </div>
+              <img src="home.png" width="2400" height="1520" alt="Home screen: PR summary, behaviour to look at, code review findings" />
+            </li>
+            <li>
+              <div>
+                <h3>Understand before you read code</h3>
+                <p>Files come in logical groups, not in alphabetical order. Each group has a concrete use case, replayed as a before and after diagram.</p>
+              </div>
+              <img src="group.png" width="2400" height="1520" loading="lazy" alt="A group with its use case and before/after diagrams" />
+            </li>
+            <li>
+              <div>
+                <h3>See what holds</h3>
+                <p>Each use case is split into claims. The agent follows each one through the whole code base and says whether it is proven, not proven or contradicted. You can challenge any verdict.</p>
+              </div>
+              <img src="checks.png" width="2400" height="1120" loading="lazy" alt="Behaviour checks: a contradicted claim, an unproven one and a proven one" />
+            </li>
+            <li>
+              <div>
+                <h3>Read, ask, decide</h3>
+                <p>Ask a question on any line: the agent answers in the page, from the code. Code review findings sit on their lines, each one verified, and you keep or dismiss them.</p>
+              </div>
+              <img src="diff.png" width="2400" height="2000" loading="lazy" alt="Diff with a question answered by the agent and a verified finding" />
+            </li>
+            <li>
+              <div>
+                <h3>Publish when you click</h3>
+                <p>Your notes, even rough, are reworded as Conventional Comments with a suggested verdict. You edit, then send everything as a single review.</p>
+              </div>
+              <img src="draft.png" width="2400" height="1800" loading="lazy" alt="Review draft with verdict and Conventional Comments" />
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="wrap gains-band">
+        <h2>What you gain</h2>
+        <dl class="gains">
+          <div>
+            <dt>A reading order</dt>
+            <dd>Groups follow meaning: a rule, a flow, a fix. Generated files are set aside on their own.</dd>
+          </div>
+          <div>
+            <dt>Explanations where you would stumble</dt>
+            <dd>A lock, an implicit business rule, a call whose effect cannot be read on the spot: explained on the line, with a use case.</dd>
+          </div>
+          <div>
+            <dt>The whole code base, not only the diff</dt>
+            <dd>A check follows the data path and the other side of the API before a doubt reaches you, with the files and lines it read.</dd>
+          </div>
+          <div>
+            <dt>A verdict you can challenge</dt>
+            <dd>Tell the agent what it could not know. It verifies it in the code, then revises the verdict and its proof.</dd>
+          </div>
+          <div>
+            <dt>Questions anywhere</dt>
+            <dd>On a line, a range of lines, a file or a whole group. A discussion can become a review remark, written for the author.</dd>
+          </div>
+          <div>
+            <dt>The threads already there</dt>
+            <dd>Review threads open on GitHub show on their lines. You reply from the page, and the reply goes out with your review.</dd>
+          </div>
+          <div>
+            <dt>Findings you can trust</dt>
+            <dd>Each code review finding is checked against the existing code before you see it. Those ruled out stay listed with the reason.</dd>
+          </div>
+          <div>
+            <dt>You stay in control</dt>
+            <dd>Nothing is posted or fixed without you. A blocking issue forces the "Request changes" verdict.</dd>
+          </div>
+          <div>
+            <dt>Pick up where you left off</dt>
+            <dd>Reviewed files, remarks and draft are kept. If the PR moved, the reading is updated for the files that changed.</dd>
+          </div>
+          <div>
+            <dt>Local only</dt>
+            <dd>The server listens on your machine, serves the page only with the key in its link, and stops on its own.</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="wrap close" id="install">
+        <h2>Install it with one clone</h2>
+        <div class="cmd">
+          <pre>git clone https://github.com/c18t-com/pr-review ~/.claude/skills/pr-review</pre>
+          <button type="button" data-copy>Copy</button>
+        </div>
+        <div class="needs">
+          <div>
+            <h3>Run it</h3>
+            <p><code>/pr-review 280</code> from a clone of the PR's repository. A PR URL works too. Without a number, it is the PR of the current branch.</p>
+          </div>
+          <div>
+            <h3>What it needs</h3>
+            <p><code>node</code> 20.11 or later, with no dependency to install, <code>git</code>, and <a href="https://cli.github.com/"><code>gh</code></a> logged in.</p>
+          </div>
+          <div>
+            <h3>With another tool</h3>
+            <p>Give <code>SKILL.md</code> to the agent. Everything goes through <code>node server.mjs</code>, nothing is specific to Claude Code.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="wrap">
+      <a href="https://github.com/c18t-com/pr-review">github.com/c18t-com/pr-review</a>
+    </footer>
+
+    <script>
+      for (const button of document.querySelectorAll('[data-copy]'))
+        button.addEventListener('click', async () => {
+          await navigator.clipboard.writeText(button.previousElementSibling.textContent)
+          button.textContent = 'Copied'
+          setTimeout(() => (button.textContent = 'Copy'), 1600)
+        })
+    </script>
+  </body>
+</html>

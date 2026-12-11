@@ -126,3 +126,5 @@ node --test test.mjs
 ```
 
 `ui/hljs.min.js` is [highlight.js](https://highlightjs.org/) 11.11.1, under the BSD-3-Clause license.
+
+The landing page is `docs/index.html`, served by GitHub Pages. `docs/fonts/` holds [Bricolage Grotesque](https://github.com/ateliertriay/bricolage), under the SIL Open Font License 1.1.
