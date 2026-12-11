@@ -11,14 +11,17 @@
 | | |
 | --- | --- |
 | **A reading order** | Files come in logical groups (a rule, a flow, a fix), not in alphabetical order. Generated files are set aside on their own. |
+| **A map of the change** | The home screen shows the reading path: one square per file, by group and by area of the repository, larger when more lines change. |
 | **Context before code** | Each group has an explanation, a concrete use case and an animated before/after diagram. |
+| **Explanations where you would stumble** | A lock, an implicit business rule, a call whose effect cannot be read on the spot: the agent explains it on the line, with a use case. These never go to GitHub. |
 | **Behaviour checked** | Each use case is split into claims. The agent follows each one through the whole code base, the data path and the other side of the API included, and says whether it is proven, not proven or contradicted, with the files and lines. What needs a look comes first. |
 | **A verdict you can challenge** | Discuss any check, proven or not: the agent verifies what you tell it in the code, then revises the verdict and its proof. |
-| **Answers on the line** | Ask a question on any line: the agent answers in the page, from the code. A discussion can become a review remark. |
-| **Findings you can trust** | Run a code review: each finding is checked against the existing code before you see it, with its proof. Dismissed ones stay listed. |
-| **A clean review** | Your notes are reworded as [Conventional Comments](https://conventionalcomments.org/), with a suggested verdict. You edit, then publish as a single review. |
+| **Answers on the line** | Ask a question on a line, a range of lines, a file or a whole group: the agent answers in the page, from the code, and you can follow up. A discussion or a check can become a review remark, written by the agent. |
+| **The threads already there** | Review threads open on GitHub show on their lines, resolved and outdated ones marked. You reply from the page; the reply goes out with your review. |
+| **Findings you can trust** | Run a code review: each finding is checked against the existing code before you see it, with its proof. You keep or dismiss each one; those ruled out stay listed with the reason. A rerun only adds what is new. |
+| **A clean review** | Your notes, even rough, are reworded as [Conventional Comments](https://conventionalcomments.org/), with a suggested verdict. You can guide the draft (language, tone, severity), have it rewritten, edit or leave out any comment, then publish as a single review. |
 | **You stay in control** | Nothing is posted or fixed without you. A blocking issue forces "Request changes". |
-| **Pick up where you left off** | Reviewed files, remarks and draft are kept: run the skill again to resume. |
+| **Pick up where you left off** | Reviewed files, remarks and draft are kept: run the skill again to resume. If the PR moved in the meantime, the agent updates the reading for the files that changed. |
 
 ## How it looks
 
@@ -71,11 +74,15 @@ From a clone of the PR's repository, whose `origin` points to GitHub:
 /pr-review 280
 ```
 
-Without a number, it is the PR of the current branch. The page opens on `http://127.0.0.1:<port>/`.
+A PR URL works too. Without a number, it is the PR of the current branch. The page opens on `http://127.0.0.1:<port>/`.
 
 State is kept in `~/.local/state/pr-review/<owner>__<repo>__<number>/`.
 
-Shortcuts: `j` `k` file, `n` `p` group, `v` viewed, `c` comment, `s` unified or side by side, `e` collapse or expand all.
+Shortcuts: `j` `k` file, `n` `p` group, `v` viewed, `c` comment, `s` unified or side by side, `e` collapse or expand all, `?` help.
+
+To comment on a line, click its number; for a range, drag across the numbers. By keyboard: Tab to a line number, arrows to move, Shift for a range, Enter to comment.
+
+The diff is syntax-highlighted, hidden lines open 30 at a time or all at once, and a large diff stays folded until you ask for it.
 
 ## Updating
 
