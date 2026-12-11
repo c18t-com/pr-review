@@ -41,6 +41,14 @@ Sans numéro, c'est la PR de la branche courante. La page s'ouvre sur `http://12
 
 L'état d'une review (plan, fichiers relus, remarques, brouillon) est gardé dans `~/.local/state/pr-review/<owner>__<repo>__<numéro>/` : relancer le skill reprend où tu en étais.
 
+## Mise à jour
+
+```sh
+node ~/.claude/skills/pr-review/server.mjs update
+```
+
+Le skill se met à jour par `git pull --ff-only` dans son dossier, et refuse s'il contient des modifications locales. À chaque review, il vérifie si une version plus récente existe et l'agent te le signale ; rien ne se met à jour sans toi.
+
 ## Réglages de la review de code
 
 Au premier lancement, la page demande quelles commandes de review, quels modèles et quels niveaux d'effort proposer, puis enregistre le fichier :
@@ -62,7 +70,7 @@ Le serveur fait tout ce qui se calcule, pour que le résultat ne dépende pas du
 
 L'agent écrit ce qui demande de comprendre le code : le découpage en groupes, les explications, les réponses, la vérification des constats, la reformulation. `SKILL.md` lui dit comment.
 
-Le serveur n'écoute que sur `127.0.0.1` et s'arrête après 30 minutes sans agent à l'écoute.
+Le serveur n'écoute que sur `127.0.0.1` et s'arrête après 30 minutes sans agent à l'écoute. La page n'est servie qu'avec la clé contenue dans le lien que donne l'agent, et l'état d'une review n'est lisible que par ton utilisateur.
 
 ## Développement
 

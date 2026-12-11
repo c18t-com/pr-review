@@ -27,7 +27,7 @@ const readJson = (file, fallback) => {
   }
 }
 const writeJson = (file, data) => {
-  fs.writeFileSync(file + '.tmp', JSON.stringify(data, null, 1))
+  fs.writeFileSync(file + '.tmp', JSON.stringify(data, null, 1), { mode: 0o600 })
   fs.renameSync(file + '.tmp', file)
 }
 const sameToken = (given, expected) => typeof given === 'string' && given.length === expected.length && crypto.timingSafeEqual(Buffer.from(given), Buffer.from(expected))
@@ -104,7 +104,8 @@ function prepare(arg) {
   const mergeBase = git(cwd, 'merge-base', `${ref}/base`, `${ref}/head`).trim()
 
   const dir = path.join(ROOT, `${owner}__${name}__${pr.number}`)
-  fs.mkdirSync(dir, { recursive: true })
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+  fs.chmodSync(dir, 0o700)
   const previous = readJson(path.join(dir, 'meta.json'), null)
   const data = gql(THREADS_QUERY, { id: pr.id })
   const meta = {
@@ -138,6 +139,7 @@ function prepare(arg) {
           changedSinceLastPass: previous ? meta.files.filter((file) => oldHash[file.path] !== file.hash).map((file) => file.path) : [],
         },
         files: meta.files.map(({ hash, ...file }) => file),
+        update: updateStatus(),
         next: `Écris ${path.join(dir, 'plan.json')} (les fichiers "generated" n'y vont pas), puis : check ${dir}`,
       },
       null,
@@ -152,10 +154,17 @@ const GENERATED_MARK = 'Code generated .* DO NOT EDIT|@generated'
 function markGenerated(meta) {
   let marked = ''
   try {
-    // shortcut: la marque est cherchée dans tout le fichier, pas seulement son en-tête ; restreindre si un fichier écrit à la main la cite
     marked = git(meta.repoDir, 'grep', '-l', '-E', GENERATED_MARK, meta.headSha, '--', ...meta.files.filter((file) => file.status !== 'deleted').map((file) => file.path))
   } catch {} // git grep sort en erreur quand rien ne correspond
-  const byMark = new Set(marked.split('\n').map((line) => line.slice(line.indexOf(':') + 1)))
+  // La marque ne compte que dans l'en-tête : citée plus bas, elle ne doit pas suffire à replier un fichier écrit à la main
+  const header = new RegExp(GENERATED_MARK)
+  const byMark = new Set(
+    marked
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => line.slice(line.indexOf(':') + 1))
+      .filter((file) => header.test(git(meta.repoDir, 'show', `${meta.headSha}:${file}`).split('\n', 5).join('\n'))),
+  )
   for (const file of meta.files) if (GENERATED_NAME.test(file.path) || byMark.has(file.path)) file.generated = true
 }
 
@@ -250,11 +259,16 @@ export const configPaths = (repoDir, home = os.homedir()) => ({
   repo: path.join(repoDir, '.pr-review.json'),
   personal: path.join(process.env.XDG_CONFIG_HOME || path.join(home, '.config'), 'pr-review', 'config.json'),
 })
+// Un id finit dans la consigne donnée à l'agent : rien d'autre qu'un nom, d'où que vienne le fichier
+const SAFE_ID = /^[A-Za-z0-9_.:\/-]{1,64}$/
 export function reviewOptions(repoDir, home = os.homedir()) {
   const paths = configPaths(repoDir, home)
   const source = ['repo', 'personal'].find((key) => readJson(paths[key], null))
   const found = source ? readJson(paths[source]) : {}
-  const list = (key) => (Array.isArray(found[key]) && found[key].length ? found[key] : DEFAULT_OPTIONS[key])
+  const list = (key) => {
+    const kept = (Array.isArray(found[key]) ? found[key] : []).filter((item) => SAFE_ID.test(typeof item === 'string' ? item : String(item?.id ?? '')))
+    return kept.length ? kept : DEFAULT_OPTIONS[key]
+  }
   return {
     // Sans fichier, l'accueil fait choisir ces réglages avant la première review de code
     source: source ?? null,
@@ -290,6 +304,10 @@ function serve(dir, { open = true } = {}) {
   const save = () => writeJson(stateFile, state)
 
   const token = crypto.randomBytes(16).toString('hex')
+  // Clé de la page : stable par PR pour que l'onglet ouvert survive à une relance, lisible par le seul utilisateur
+  const keyFile = path.join(dir, 'page.key')
+  if (!fs.existsSync(keyFile)) fs.writeFileSync(keyFile, crypto.randomBytes(16).toString('hex'), { mode: 0o600 })
+  const pageKey = fs.readFileSync(keyFile, 'utf8').trim()
   const pages = new Set()
   let waiters = []
   let lastSession = Date.now()
@@ -461,6 +479,8 @@ function serve(dir, { open = true } = {}) {
       }
       for (const [key, label] of [['commands', 'une commande'], ['models', 'un modèle'], ['efforts', 'un niveau d\'effort']])
         if (!config[key].length) throw Object.assign(new Error(`Il faut au moins ${label}.`), { code: 400 })
+      const bad = [...config.commands.map((item) => item.id), ...config.models, ...config.efforts].find((id) => !SAFE_ID.test(id))
+      if (bad) throw Object.assign(new Error(`« ${bad} » : un nom ne contient que lettres, chiffres et . _ : / -`), { code: 400 })
       const file = options.paths[body.target === 'repo' ? 'repo' : 'personal']
       fs.mkdirSync(path.dirname(file), { recursive: true })
       writeJson(file, config)
@@ -563,6 +583,8 @@ function serve(dir, { open = true } = {}) {
     if (![`127.0.0.1:${port}`, `localhost:${port}`].includes(req.headers.host)) return send(403, { error: 'Hôte refusé.' })
     if (origin && origin !== `http://${req.headers.host}`) return send(403, { error: 'Origine refusée.' })
     if (req.method === 'POST' && !/^application\/json/.test(req.headers['content-type'] ?? '')) return send(415, { error: 'JSON attendu.' })
+    if (url.pathname.startsWith('/api/') && !sameToken(req.headers['x-page-key'] ?? url.searchParams.get('key'), pageKey))
+      return send(403, { error: 'Clé refusée : ouvre le lien donné par la session.' })
     if (url.pathname.startsWith('/session/')) {
       if (!sameToken(req.headers['x-token'], token)) return send(403, { error: 'Jeton refusé.' })
       lastSession = Date.now()
@@ -620,8 +642,8 @@ function serve(dir, { open = true } = {}) {
   const stablePort = 4700 + (parseInt(sha(dir).slice(0, 6), 16) % 200)
   const listening = () => {
     const { port } = server.address()
-    writeJson(path.join(dir, 'server.json'), { port, token, pid: process.pid })
-    const address = `http://127.0.0.1:${port}/`
+    const address = `http://127.0.0.1:${port}/#${pageKey}`
+    writeJson(path.join(dir, 'server.json'), { port, token, pid: process.pid, url: address })
     console.log(`URL ${address}`)
     const opener = { darwin: ['open', [address]], win32: ['cmd', ['/c', 'start', '', address]] }[process.platform] ?? ['xdg-open', [address]]
     if (open) spawn(...opener, { stdio: 'ignore', detached: true }).on('error', () => {}).unref()
@@ -648,9 +670,39 @@ function call(dir, method, route, body) {
 
 const stdin = () => fs.readFileSync(0, 'utf8')
 
+// Mise à jour du skill : il vit dans un clone git, on compare à son dépôt d'origine
+const SKILL_DIR = path.dirname(fileURLToPath(import.meta.url))
+function updateStatus() {
+  try {
+    const local = git(SKILL_DIR, 'rev-parse', 'HEAD').trim()
+    const remote = run('git', ['ls-remote', 'origin', 'HEAD'], { cwd: SKILL_DIR, timeout: 5000 }).split('\t')[0]
+    return remote && remote !== local && !git(SKILL_DIR, 'branch', '--contains', remote).trim() ? `Une mise à jour du skill existe. Dis-le à l'utilisateur ; s'il est d'accord : node ${fileURLToPath(import.meta.url)} update` : 'à jour'
+  } catch {
+    return 'inconnu' // pas un clone git, ou pas de réseau : la review continue
+  }
+}
+function update() {
+  try {
+    git(SKILL_DIR, 'rev-parse', '--git-dir')
+  } catch {
+    fail(`${SKILL_DIR} n'est pas un clone git : réinstalle le skill avec git clone pour pouvoir le mettre à jour.`)
+  }
+  if (git(SKILL_DIR, 'status', '--porcelain').trim()) fail(`${SKILL_DIR} a des modifications locales : committe-les ou annule-les avant de mettre à jour.`)
+  const before = git(SKILL_DIR, 'rev-parse', '--short', 'HEAD').trim()
+  try {
+    git(SKILL_DIR, 'pull', '--ff-only')
+  } catch (err) {
+    fail(`Mise à jour impossible : ${String(err.stderr || err.message).trim()}`)
+  }
+  const after = git(SKILL_DIR, 'rev-parse', '--short', 'HEAD').trim()
+  if (before === after) return console.log(`Déjà à jour (${after}).`)
+  console.log(`Mis à jour : ${before} → ${after}\n${git(SKILL_DIR, 'log', '--oneline', `${before}..${after}`).trim()}\n# Relis SKILL.md, puis relance start pour une review en cours : elle reprend où elle en était.`)
+}
+
 async function main([command, ...args]) {
   const dir = args[0]
   if (command === 'prepare') return prepare(args[0])
+  if (command === 'update') return update()
   if (command === 'check') {
     const { plan } = loadReview(dir)
     return console.log(`Plan valide : ${plan.groups.length} groupes, ${plan.explains.length} explications. Lance : start ${dir}`)
@@ -664,7 +716,7 @@ async function main([command, ...args]) {
     for (let tries = 0; tries < 50 && !fs.existsSync(path.join(dir, 'server.json')); tries++) await new Promise((done) => setTimeout(done, 100))
     const info = readJson(path.join(dir, 'server.json'), null)
     if (!info) fail(`Le serveur n'a pas démarré, voir ${path.join(dir, 'server.log')}`)
-    return console.log(`URL http://127.0.0.1:${info.port}/\n# Donne ce lien à l'utilisateur, puis lance : wait ${dir}`)
+    return console.log(`URL ${info.url}\n# Donne ce lien à l'utilisateur, puis lance : wait ${dir}`)
   }
   if (command === 'serve') {
     await call(dir, 'POST', '/session/stop', {}).then(() => new Promise((done) => setTimeout(done, 300)), () => {})
@@ -697,7 +749,7 @@ async function main([command, ...args]) {
   if (command === 'findings') return console.log(await call(dir, 'POST', '/session/findings', JSON.parse(stdin())))
   if (command === 'draft') return console.log(await call(dir, 'POST', '/session/draft', JSON.parse(stdin())))
   if (command === 'stop') return call(dir, 'POST', '/session/stop', {}).catch(() => {})
-  fail('Usage : server.mjs prepare [pr] | check <dir> | start <dir> [--no-open] | serve <dir> [--no-open] | wait <dir> [--timeout s] | answer <dir> <id> | findings <dir> | draft <dir> | stop <dir>')
+  fail('Usage : server.mjs prepare [pr] | check <dir> | start <dir> [--no-open] | serve <dir> [--no-open] | wait <dir> [--timeout s] | answer <dir> <id> | findings <dir> | draft <dir> | stop <dir> | update')
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2)).catch((err) => fail(err.message))

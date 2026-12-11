@@ -18,10 +18,12 @@ C'est une review : tu ne corriges pas le code et tu ne postes rien sur GitHub, c
 1. `SRV prepare [numéro ou URL]` (sans argument : la PR de la branche courante). La sortie JSON donne `dir`, `mergeBase`, `headSha`, les fichiers et `resume`.
 2. Lis le diff, puis écris `<dir>/plan.json` (section suivante).
 3. `SRV check <dir>`. Tant qu'il affiche « Plan refusé », corrige chaque ligne signalée et relance-le.
-4. `SRV start <dir>`. Il lance le serveur à part, ouvre la page et écrit `URL http://127.0.0.1:…` : donne ce lien à l'utilisateur.
+4. `SRV start <dir>`. Il lance le serveur à part, ouvre la page et écrit `URL http://127.0.0.1:…/#…` : donne ce lien entier à l'utilisateur, la partie après `#` est la clé sans laquelle la page est refusée.
 5. `SRV wait <dir>`. La commande bloque jusqu'à ce que la page envoie quelque chose, puis affiche les évènements en JSON et une ligne `#` par chose à faire, avec la commande exacte. Fais-les toutes, puis relance `wait` aussitôt : sans écoute pendant 30 minutes, le serveur s'arrête.
 
 Comment lancer `wait` dépend de ton outil. S'il sait exécuter une commande en arrière-plan et te prévenir quand elle finit, lance-la ainsi : tu restes disponible pour l'utilisateur. Sinon lance `SRV wait <dir> --timeout 300` au premier plan et relance-la tant qu'elle répond `[]`.
+
+Mise à jour : si le champ `update` de `prepare` annonce une mise à jour, dis-le à l'utilisateur en une phrase et continue. Ne lance `SRV update` que s'il le demande ; relis ensuite ce fichier.
 
 Reprise : si `resume.planExists` est vrai et `planStale` faux, garde le plan et passe à l'étape 3. Si `planStale` est vrai, mets-le à jour pour les fichiers de `changedSinceLastPass`. Ne touche jamais à `state.json`.
 

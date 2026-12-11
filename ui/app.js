@@ -44,8 +44,14 @@ const CHUNK = 300 // lignes de diff posées par image
 const main = $('#main')
 const S = { data: null, files: new Map(), group: 0, view: 'review', split: localStorage.prrSplit === '1', session: 'away' }
 
+// La clé arrive dans le fragment du lien donné par la session ; sans elle, le serveur refuse toute requête
+const KEY = location.hash.slice(1) || localStorage.getItem('prr:key') || ''
+if (location.hash) {
+  localStorage.setItem('prr:key', KEY)
+  history.replaceState(null, '', location.pathname)
+}
 async function api(route, body) {
-  const res = await fetch(route, body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const res = await fetch(route, { method: body ? 'POST' : 'GET', headers: { 'x-page-key': KEY, ...(body && { 'content-type': 'application/json' }) }, body: body && JSON.stringify(body) })
   const data = (res.headers.get('content-type') ?? '').includes('json') ? await res.json() : await res.text()
   if (!res.ok) throw new Error(data.error ?? res.statusText)
   return data
@@ -1051,7 +1057,7 @@ async function publish(button) {
 // ---------- Démarrage et évènements du serveur ----------
 
 function listen() {
-  const source = new EventSource('/api/events')
+  const source = new EventSource(`/api/events?key=${KEY}`)
   let lost = false
   source.addEventListener('session', (event) => setSession(JSON.parse(event.data)))
   source.addEventListener('answer', (event) => {
@@ -1093,7 +1099,7 @@ async function init() {
     S.data = await api('/api/review')
   } catch (err) {
     $('#pr-title').textContent = 'Review indisponible'
-    return (main.innerHTML = `<p class="empty">Le serveur ne répond pas (${esc(err.message)}). Relance le skill dans le terminal.</p>`)
+    return (main.innerHTML = `<p class="empty">Review inaccessible (${esc(err.message)}). Ouvre le lien donné par la session, ou relance le skill dans le terminal.</p>`)
   }
   const { pr, repo, files, groups } = S.data
   files.forEach((file, index) => S.files.set(file.path, Object.assign(file, { index })))
