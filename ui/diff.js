@@ -49,3 +49,23 @@ export function pairRows(rows) {
   flush()
   return out
 }
+
+// Zone du dépôt où vit chaque fichier : son dossier de premier niveau. Un dossier qui porte à lui seul
+// au moins un tiers des fichiers est découpé au second niveau, sinon tout tomberait dans une colonne.
+export function fileZones(paths, max = 12) {
+  const top = (file) => (file.includes('/') ? file.slice(0, file.indexOf('/')) : '')
+  const tops = new Map()
+  for (const file of paths) tops.set(top(file), (tops.get(top(file)) ?? 0) + 1)
+  const zone = (file) => {
+    const parts = file.split('/')
+    if (parts.length === 1) return '(racine)'
+    return tops.get(parts[0]) * 3 >= paths.length && parts.length > 2 ? `${parts[0]}/${parts[1]}` : parts[0]
+  }
+  const zones = new Map(paths.map((file) => [file, zone(file)]))
+  // Trop de zones : les plus petites se regroupent, la matrice doit tenir en largeur
+  const sizes = new Map()
+  for (const name of zones.values()) sizes.set(name, (sizes.get(name) ?? 0) + 1)
+  const kept = new Set([...sizes].sort((one, two) => two[1] - one[1]).slice(0, sizes.size > max ? max - 1 : max).map(([name]) => name))
+  for (const [file, name] of zones) if (!kept.has(name)) zones.set(file, '(autres)')
+  return zones
+}

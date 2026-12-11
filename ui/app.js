@@ -1,4 +1,4 @@
-import { parseRows, pairRows } from './diff.js'
+import { parseRows, pairRows, fileZones } from './diff.js'
 
 const $ = (sel, el = document) => el.querySelector(sel)
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)]
@@ -272,6 +272,35 @@ function showGroup(index) {
   scrollTo(0, 0)
 }
 
+// Groupes × zones du dépôt : ce que chaque changement traverse, et où en est la relecture
+function matrixHtml() {
+  const { files, groups } = S.data
+  const zones = fileZones(files.map((file) => file.path))
+  const names = [...new Set(files.map((file) => zones.get(file.path)))].sort((one, two) => one.startsWith('(') - two.startsWith('(') || one.localeCompare(two))
+  const tint = (index) => `--c: light-dark(oklch(0.62 0.14 ${Math.round((index * 360) / groups.length + 20) % 360}), oklch(0.76 0.12 ${Math.round((index * 360) / groups.length + 20) % 360}))`
+  const rows = groups
+    .map((group, index) => {
+      const done = group.files.filter((file) => viewed(file.path)).length
+      const cells = names
+        .map((name) => {
+          const inside = group.files.map((ref) => S.files.get(ref.path)).filter((file) => zones.get(file.path) === name)
+          const dots = inside
+            .map((file) => {
+              const side = Math.round(Math.max(8, Math.min(22, Math.sqrt(file.add + file.del) * 1.6)))
+              const label = `${file.path}, +${file.add} −${file.del}${viewed(file.path) ? ', relu' : ''}`
+              return `<button type="button" class="dot ${viewed(file.path) ? 'seen' : ''}" data-act="goto-file" data-path="${esc(file.path)}" title="${esc(label)}" aria-label="${esc(label)}" style="width:${side}px;height:${side}px"></button>`
+            })
+            .join('')
+          return `<td class="${inside.length ? 'hit' : ''}"><span class="dots">${dots}</span></td>`
+        })
+        .join('')
+      return `<tr style="${tint(index)}"><th scope="row"><button type="button" data-act="open-group" data-g="${index}"><b class="num">${index + 1}</b><span>${esc(group.title)}</span><span class="gc">${done === group.files.length ? I.check : `${done}/${group.files.length}`}</span></button></th>${cells}</tr>`
+    })
+    .join('')
+  return `<div class="mx"><table class="matrix"><thead><tr><th></th>${names.map((name) => `<th scope="col">${esc(name).replace('/', '/<wbr>')}</th>`).join('')}</tr></thead><tbody>${rows}</tbody>
+    <tfoot><tr><td>fichiers par zone</td>${names.map((name) => `<td>${files.filter((file) => zones.get(file.path) === name).length}</td>`).join('')}</tr></tfoot></table></div>`
+}
+
 function showHome() {
   S.view = 'home'
   lazy.disconnect()
@@ -328,12 +357,8 @@ function showHome() {
     <h3>Review de code</h3>
     ${reviewHtml}
     <h3>Parcours de lecture</h3>
-    <ol class="rows">${groups
-      .map((group, index) => {
-        const done = group.files.filter((file) => viewed(file.path)).length
-        return `<li><div><p><b>${esc(group.title)}</b></p><p class="where">${done} sur ${plural(group.files.length, 'fichier')}, ${done === group.files.length ? 'tout est relu' : 'à relire'}</p></div><button class="btn" type="button" data-act="open-group" data-g="${index}">Ouvrir ${I.right}</button></li>`
-      })
-      .join('')}</ol>
+    <p class="prose">Une ligne par groupe, une colonne par zone du dépôt, un carré par fichier : sa taille suit les lignes modifiées, il se vide une fois relu.</p>
+    ${matrixHtml()}
     <div class="gh-actions"><button class="btn primary" type="button" data-act="open-group" data-g="${firstOpen}">${Object.keys(S.data.state.viewed).length ? 'Reprendre la lecture' : 'Commencer la lecture'} ${I.right}</button></div>
   </section>`
   renderGroups()
@@ -770,6 +795,12 @@ const acts = {
   finish: () => finish(),
   'open-group': (el) => showGroup(+el.dataset.g),
   'goto-finding': (el) => gotoFinding(el.dataset.id),
+  'goto-file': (el) => {
+    showGroup(S.files.get(el.dataset.path).group)
+    const card = cardOf(el.dataset.path)
+    setOpen(card, true)
+    card.scrollIntoView({ block: 'start' })
+  },
   'goto-item': (el) => gotoCard(el.dataset.path, `[data-item="${CSS.escape(el.dataset.id)}"]`),
   // La question s'ancre là où le constat est affiché, et emporte son texte pour que la session sache de quoi on parle
   'ask-finding': (el) => {
