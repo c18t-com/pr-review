@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Review de PR</title>
+    <link rel="stylesheet" href="/app.css" />
+  </head>
+  <body>
+    <aside id="side">
+      <header class="pr">
+        <a id="pr-link" target="_blank" rel="noreferrer"></a>
+        <h1 id="pr-title">Chargement de la review…</h1>
+        <p id="pr-meta"></p>
+      </header>
+
+      <section class="progress" aria-label="Avancement">
+        <p><strong id="pct">0 %</strong> <span id="left"></span></p>
+        <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-labelledby="left"><i id="bar"></i></div>
+      </section>
+
+      <button id="reviewing" type="button" hidden><i></i><span></span></button>
+
+      <nav id="groups" aria-label="Groupes de fichiers"></nav>
+
+      <footer>
+        <p id="session" data-status="away"><i></i><span>Connexion…</span></p>
+        <div class="actions">
+          <button id="finish" class="btn primary" type="button">Terminer la review</button>
+          <button id="help-btn" class="btn icon" type="button" popovertarget="help" aria-label="Raccourcis clavier"></button>
+        </div>
+      </footer>
+    </aside>
+
+    <main id="main" tabindex="-1"></main>
+
+    <div id="fab" hidden>
+      <button id="fab-btn" class="btn tonal" type="button" popovertarget="fab-list"></button>
+      <div id="fab-list" popover="manual" aria-label="Constats de la review de code"></div>
+    </div>
+    <div id="help" popover>
+      <h2>Raccourcis</h2>
+      <dl>
+        <dt><kbd>j</kbd> <kbd>k</kbd></dt>
+        <dd>Fichier suivant, précédent</dd>
+        <dt><kbd>v</kbd></dt>
+        <dd>Marquer le fichier relu</dd>
+        <dt><kbd>n</kbd> <kbd>p</kbd></dt>
+        <dd>Groupe suivant, précédent</dd>
+        <dt><kbd>e</kbd></dt>
+        <dd>Tout replier ou tout déplier</dd>
+        <dt><kbd>c</kbd></dt>
+        <dd>Commenter le fichier</dd>
+        <dt><kbd>s</kbd></dt>
+        <dd>Unifié ou côte à côte</dd>
+        <dt><kbd>⌘</kbd> <kbd>↵</kbd></dt>
+        <dd>Valider la saisie</dd>
+        <dt><kbd>Esc</kbd></dt>
+        <dd>Annuler la saisie</dd>
+      </dl>
+      <p>Une ligne : clic sur son numéro. Une plage : glisser sur les numéros.</p>
+    </div>
+
+    <script src="/hljs.min.js"></script>
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>
