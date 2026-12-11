@@ -122,7 +122,7 @@ L'utilisateur relit, corrige, garde ou change le verdict et publie depuis la pag
 
 ### `published` et `server-stopped`
 
-`published` : donne l'URL de la review à l'utilisateur et arrête le serveur. `server-stopped` : dis-le lui ; relancer `start` reprend où il en était.
+`published` : donne l'URL de la review à l'utilisateur. La page se ferme et le serveur s'arrête d'eux-mêmes : ne relance ni `wait` ni `stop`. `server-stopped` : dis-le lui ; relancer `start` reprend où il en était.
 
 ## Ce que l'accueil propose pour la review de code
 

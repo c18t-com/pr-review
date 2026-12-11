@@ -400,6 +400,7 @@ function serve(dir, { open = true } = {}) {
       state.published.push({ url, at: new Date().toISOString() })
       save()
       emit({ type: 'published', url })
+      setTimeout(shutdown, 1500) // la review est partie : le temps de répondre à la page et à la session, puis on s'arrête
       return { url }
     } catch (err) {
       // une review en attente bloquerait la suivante : on la retire avant de rendre l'erreur
@@ -760,7 +761,7 @@ async function main([command, ...args]) {
       question: (event) => `question ${event.id}${event.history ? ' (suite d\'une discussion, voir history)' : ''} : réponds à partir du code, avec un cas d'usage concret, puis : ${self} answer ${dir} ${event.id}  (réponse sur stdin)`,
       review: (event) => `review : fais passer la PR ${event.pr} en review par la commande ${event.command}, avec le modèle ${event.model} et l'effort ${event.effort}, sans rien poster ni corriger. Si tu ne peux pas respecter ces trois choix, envoie {"error":"…"} à findings.${event.known?.length ? ` ${event.known.length} constat(s) sont déjà dans la page (known) : n'envoie que les nouveaux.` : ''} Challenge chaque constat contre le code existant, puis : ${self} findings ${dir}  (JSON sur stdin, voir SKILL.md « La review de code »)`,
       finish: (event) => `finish : reformule les ${event.items.length} item(s) en Conventional Comments${event.instructions ? ', en suivant `instructions` (consignes de l\'utilisateur pour ce brouillon)' : ''}, puis : ${self} draft ${dir}  (JSON sur stdin, voir SKILL.md « Le brouillon »)`,
-      published: (event) => `published : donne ${event.url} à l'utilisateur, puis : ${self} stop ${dir}. N'écoute plus.`,
+      published: (event) => `published : donne ${event.url} à l'utilisateur. Le serveur s'arrête de lui-même, n'écoute plus.`,
     }
     const list = JSON.parse(events)
     for (const event of list) console.log(`# ${todo[event.type]?.(event) ?? event.type}`)

@@ -1234,6 +1234,9 @@ async function publish(button) {
     S.data.state.draft = { status: 'none' }
     renderFab()
     showDraft(url)
+    // La review est partie et le serveur s'arrête : on ferme l'onglet, ou on le remplace par la review publiée si le navigateur refuse
+    window.close()
+    if (/^https:\/\//.test(url)) setTimeout(() => location.replace(url), 400)
   } catch (err) {
     error.textContent = `GitHub a refusé la review : ${err.message}`
     button.disabled = false
