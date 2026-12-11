@@ -286,7 +286,7 @@ function showGroup(index) {
     <header class="gh">
       <h2>${badge(index)} ${esc(group.title)}</h2>
       <div class="prose">${md(group.intro)}</div>
-      ${group.useCase ? `<aside class="usecase"><header><span class="tag">${t('usecase')}</span></header><div class="body">${md(group.useCase)}</div>${diagramsHtml(group)}</aside>` : ''}
+      ${group.useCase ? `<aside class="usecase"><header><span class="tag">${t('usecase')}</span></header><div class="body">${md(group.useCase)}</div>${diagramsHtml(group)}${checksHtml(group)}</aside>` : ''}
       <div class="gh-actions">
         <button class="btn" type="button" data-act="general">${I.comment} ${t('group.general')}</button>
         <button class="btn" type="button" data-act="all">${I.check} <span></span></button>
@@ -316,6 +316,21 @@ function markGroupViewed() {
   const rest = S.data.groups[S.group].files.map((file) => file.path).filter((file) => !viewed(file))
   if (rest.length) setViewed(rest, true)
 }
+
+// Behaviour checks: one line per claim of the use case, the ones that do not hold can become a remark
+const checkPill = (check) => `<span class="pill ${esc(check.verdict)}">${t(`check.${check.verdict}`)}</span>`
+// What needs a look comes first and open; what is proven folds to its claim, the proof one click away
+const CHECK_ORDER = ['contradicted', 'unproven', 'proven']
+const checkHtml = (check, at) =>
+  `<li class="check"><details ${check.verdict === 'proven' ? '' : 'open'}><summary>${checkPill(check)}<span>${inline(check.claim)}</span></summary><div class="body proof">${md(check.proof)}</div><p class="acts"><button class="link" type="button" data-act="check-discuss" data-at="${at}">${t('check.discuss')}</button>${check.verdict === 'proven' ? '' : `<button class="link" type="button" data-act="check-remark" data-at="${at}">${t('check.toRemark')}</button>`}</p></details><div class="inl" data-check="${at}"></div></li>`
+const checksHtml = (group) =>
+  group.checks?.length
+    ? `<section class="checks"><p class="tag">${t('checks.title')}</p><ul class="rows">${group.checks
+        .map((check, at) => [check, at])
+        .sort(([one], [two]) => CHECK_ORDER.indexOf(one.verdict) - CHECK_ORDER.indexOf(two.verdict))
+        .map(([check, at]) => checkHtml(check, at))
+        .join('')}</ul></section>`
+    : ''
 
 // Each group has its colour and number, the same in the sidebar, the group header and the matrix
 const tint = (index) => {
@@ -412,6 +427,7 @@ function showHome() {
         : `<p class="prose">${t('review.intro')}</p>
            ${launch(t('review.run'))}`
   const left = files.filter((file) => !viewed(file.path)).length
+  const doubts = groups.flatMap((group, index) => (group.checks ?? []).filter((check) => check.verdict !== 'proven').map((check) => [index, check]))
   main.innerHTML = `<section class="home">
     <div class="home-head">
       <div><h2>${esc(pr.title)}</h2>
@@ -419,6 +435,7 @@ function showHome() {
         <div class="summary body">${md(S.data.summary ?? '')}</div></div>
       <button class="btn primary" type="button" data-act="open-group" data-g="${firstOpen}">${Object.keys(S.data.state.viewed).length ? t('home.resume') : t('home.start')} ${I.right}</button>
     </div>
+    ${doubts.length ? `<h3>${t('home.checks')}</h3><ul class="rows">${doubts.map(([index, check]) => `<li><div><p class="where">${badge(index)} ${esc(groups[index].title)} ${checkPill(check)}</p><div class="body">${md(check.claim)}</div></div><button class="btn" type="button" data-act="open-group" data-g="${index}">${t('view')} ${I.right}</button></li>`).join('')}</ul>` : ''}
     <h3>${t('review.title')}</h3>
     ${reviewHtml}
     <h3>${t('home.path')}</h3>
@@ -725,8 +742,13 @@ function mountGeneral() {
   const ids = new Set(S.data.groups.map((group) => group.id))
   const here = S.data.groups[S.group].id
   $$(':scope > .card', box).forEach((el) => el.remove())
+  $$('.checks .inl > .card', main).forEach((el) => el.remove())
   for (const item of openItems().filter((entry) => entry.anchor.type === 'general'))
-    if (ids.has(item.anchor.group) ? item.anchor.group === here : S.group === 0) put(box, itemCard(item))
+    if (ids.has(item.anchor.group) ? item.anchor.group === here : S.group === 0) {
+      const under = item.anchor.group === here && $(`.checks .inl[data-check="${item.anchor.check}"]`, main)
+      if (under) under.previousElementSibling.open = true
+      put(under || box, itemCard(item))
+    }
 }
 
 function refresh(anchor) {
@@ -758,7 +780,7 @@ function openComposer(box, anchor, { kind = 'remark', text, editId, excerpt = ''
     form.remove()
     $$('.sel', main).forEach((el) => el.classList.remove('sel'))
     if (at) at.hidden = false
-    if (!box.children.length && !box.matches('.fa, .general')) box.remove()
+    if (!box.children.length && !box.matches('.fa, .general, [data-check]')) box.remove()
   }
   area.value = text ?? localStorage.getItem(key) ?? ''
   form.addEventListener('input', () => {
@@ -984,6 +1006,20 @@ const acts = {
     setViewed(files, !files.every(viewed))
   },
   general: () => openComposer($('.inl.general', main), { type: 'general', group: S.data.groups[S.group].id }),
+  // Tell Claude what it could not know: it verifies it in the code and revises the check
+  'check-discuss': (el) => {
+    const group = S.data.groups[S.group]
+    const check = group.checks[+el.dataset.at]
+    const box = $('.inl', el.closest('li'))
+    // one discussion per check: the button goes back to it when it exists
+    if ($('.card textarea', box)) return $('.card textarea', box).focus()
+    openComposer(box, { type: 'general', group: group.id, check: +el.dataset.at }, { kind: 'question', excerpt: `${check.claim}\n\n${check.proof}` })
+    $('.composer textarea', box).focus()
+  },
+  'check-remark': (el) => {
+    const check = S.data.groups[S.group].checks[+el.dataset.at]
+    openComposer($('.inl.general', main), { type: 'general', group: S.data.groups[S.group].id }, { text: `${check.claim}\n\n${check.proof}` })
+  },
   toggle: (el, card) => setOpen(card, card.classList.contains('shut')),
   force: (el, card) => loadDiff(card, true),
   'comment-file': (el, card) => {
@@ -1327,6 +1363,21 @@ function listen() {
     if (!item) return
     Object.assign(item, { answer, turns })
     refresh(item.anchor)
+  })
+  source.addEventListener('check', (event) => {
+    const { group, at, check } = JSON.parse(event.data)
+    const index = S.data.groups.findIndex((entry) => entry.id === group)
+    if (index < 0) return
+    S.data.groups[index].checks[at] = check
+    toast(t('check.revised', { verdict: t(`check.${check.verdict}`) }))
+    if (S.view === 'home') return showHome()
+    if (S.view === 'review' && S.group === index) {
+      // only the verdict and the proof change: the discussion under the check stays as it is
+      const old = $(`.checks .inl[data-check="${at}"]`, main)?.previousElementSibling
+      const fresh = $('details', h(checkHtml(check, at)))
+      fresh.open = true
+      old?.replaceWith(fresh)
+    }
   })
   source.addEventListener('remark', (event) => {
     const { from, item } = JSON.parse(event.data)

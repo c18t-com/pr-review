@@ -16,7 +16,7 @@ This is a review: you do not fix the code and you post nothing to GitHub, the pa
 ## The steps
 
 1. `SRV prepare [number or URL]` (no argument: the PR of the current branch). The JSON output gives `dir`, `mergeBase`, `headSha`, the files and `resume`.
-2. Read the diff, then write `<dir>/plan.json` (next section).
+2. Read the diff, then write `<dir>/plan.json` (next section). Finish with the behaviour checks: they need the existing code and the tests, not only the diff.
 3. `SRV check <dir>`. As long as it prints "Plan refused", fix every line it reports and run it again.
 4. `SRV start <dir>`. It starts the server on its own, opens the page and prints `URL http://127.0.0.1:…/#…`: give the user this whole link, the part after `#` is the key without which the page is refused.
 5. `SRV wait <dir>`. The command blocks until the page sends something, then prints the events as JSON and one `#` line per thing to do, with the exact command. Do them all, then run `wait` again right away: with no listener for 30 minutes, the server stops.
@@ -50,6 +50,10 @@ Read the diff with `git diff <mergeBase> <headSha> -- <paths>`. Files marked `"g
           { "from": "API", "to": "App", "label": "insufficient balance" },
           { "from": "App", "to": "Lea", "label": "pay the missing €7", "ok": true } ] }
       ],
+      "checks": [
+        { "claim": "With a balance below the total, the order asks for the missing amount.", "verdict": "proven", "proof": "`createOrder` returns `payment-required` with `missing = total - balance` (`create.ts:12-14`), covered by the test \"asks for the missing amount when the balance is short\"." },
+        { "claim": "Once the missing amount is paid, the order is confirmed.", "verdict": "unproven", "proof": "Nothing in the PR resumes the order after the payment (`payments.open` only returns a link) and no test covers the return from payment." }
+      ],
       "files": [{ "path": "src/orders/create.ts", "note": "Its role in the change, in one sentence." }]
     }
   ],
@@ -64,7 +68,7 @@ Read the diff with `git diff <mergeBase> <headSha> -- <paths>`. Files marked `"g
 }
 ```
 
-What `check` enforces (it verifies it, you do not have to remember it): every non-generated file in one group and only one; `title`, `intro`, `useCase` and at least one diagram per group; 2 to 4 actors, 1 to 8 steps, labels of 30 characters at most; `body`, `useCase` and a line found for every explanation.
+What `check` enforces (it verifies it, you do not have to remember it): every non-generated file in one group and only one; `title`, `intro`, `useCase`, at least one diagram and at least one check per group, each check with a `claim`, a `verdict` and a `proof`; 2 to 4 actors, 1 to 8 steps, labels of 30 characters at most; `body`, `useCase` and a line found for every explanation.
 
 What it cannot verify, and what makes the quality of the plan:
 
@@ -72,9 +76,10 @@ What it cannot verify, and what makes the quality of the plan:
 - **Intro.** What, why, where to start. A file's note fits in one sentence.
 - **Use case.** A concrete situation: who does what, with which values, what happened before the PR, what happens after. About the "before", only state what the diff shows.
 - **Diagrams.** They replay the use case. The most telling: a "Before" and an "After" with the same actors (a person, the app, the API, the database, a third-party service). A step goes from `from` to `to`; without `to`, it is what the actor does alone. `fail: true` marks the step where it breaks, `ok: true` the one that repairs.
+- **Checks.** They say whether the change does what its use case says. Split the "after" of the use case into claims a user or a caller could observe (an input, the result), one per sentence, edge cases included when the use case implies them. For each one, follow the path in the code at `headSha`, existing code included, and look for the test that exercises it. `proven`: the code does it and you can point at the lines, ideally at a test. `unproven`: you cannot establish it from the code, or nothing tests a path that can break. `contradicted`: the code does something else. `proof` states what you read, with files and lines; for `unproven`, what is missing. Never write `proven` from the diff alone or from the PR description. **Nothing goes up before it has been checked against the whole code base.** A doubt born from the diff is only a hypothesis: before you write `unproven` or `contradicted`, search the rest of the repository for what would settle it (callers, a guard higher up, a shared helper, a scheduled job, a test elsewhere), and the other side of the exchange when the claim depends on it (the API for an app, the app for an API: look for its clone next to this one, in the same parent folder or workspace). If that code settles the doubt, the check is `proven` and `proof` quotes it. If the doubt stands, `proof` says where you looked. If part of the system is out of reach, say which part instead of guessing. **Follow the data, not only the execution.** For each value the change creates, modifies or passes on (an amount, an id, a status, a date, a flag), trace it from where it is born to where it is used or stored, through every file and across repositories: the field in the form or the request, the call, the handler, the service, the query, the column, and the way back when the result is read again. At each hand-off check the name, the type, the unit (cents or euros, seconds or milliseconds, UTC or local), whether it can be absent, and who validates it. Write one check per value whose path the change touches, such as "The amount paid is the amount credited", and let `proof` list the steps in order with files and lines. A hand-off you could not read makes the check `unproven`.
 - **Explanations.** They help understand the code and never go to GitHub. Put one where a reader who does not know this code would stumble: a mechanism (lock, transaction, concurrency, cache), an implicit business rule, a call whose effect cannot be read on the spot, the reason for a choice. Nothing on what reads by itself. Add `diagrams` when it describes an exchange or an order of operations.
 - **Anchor.** `match` is the exact text of a diff line, copied without the indentation or the `+`. The server derives the number from it: never count lines yourself. For a deleted line, add `"side": "LEFT"`. If the text appears several times, make it longer.
-- **No judgement.** The plan explains. The defects you notice wait for the code review, which the user runs or not from the home screen.
+- **No judgement outside the checks.** The plan explains, and the checks are its only verdict: on behaviour, with a proof. The other defects you notice (style, robustness, security) wait for the code review, which the user runs or not from the home screen.
 
 Text accepts `code`, `**bold**`, code blocks and paragraphs. No headings, lists or links.
 
@@ -85,6 +90,8 @@ Text accepts `code`, `**bold**`, code blocks and paragraphs. No headings, lists 
 ### `question`
 
 Answer from the code (`anchor` and `excerpt` say where), not from memory. When `excerpt` quotes a code review finding or a "To understand" explanation, the question is about that finding or that explanation: reread the code it points at before answering, and say so if the question calls them into doubt. Short and direct, with a concrete use case when the question is about how the code works. If the event carries `history`, it is a follow-up in a discussion: `text` is the new question, `history` the previous exchanges; answer in their continuity, without repeating them.
+
+When `anchor.check` is set, the user is discussing a behaviour check of the group `anchor.group`: `excerpt` holds its claim and its proof, and `text` what they add (a rule you could not know, a case you missed, a doubt about your proof). What they say is a lead, not a proof: verify it in the whole code base, as for any check. If the verdict or the proof changes, run `SRV recheck <dir> <id>` with `{"verdict": "…", "proof": "…"}` on stdin (`claim` too if it must be reworded): the page updates the check. Then answer: what you verified, where, and whether the check changed. If the code says the opposite of what the user says, keep the verdict and show the lines.
 
 ### `remark`: The remark
 

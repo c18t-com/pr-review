@@ -2,7 +2,7 @@
 
 **Review a GitHub PR with your agent, in a local page.** The agent prepares the reading, you review in the browser, and nothing goes to GitHub before your click.
 
-![Home screen: PR summary, code review findings and reading path](docs/home.png)
+![Home screen: PR summary, behaviour to look at, code review findings](docs/home.png)
 
 <sub>Screenshots show a made-up PR.</sub>
 
@@ -12,6 +12,8 @@
 | --- | --- |
 | **A reading order** | Files come in logical groups (a rule, a flow, a fix), not in alphabetical order. Generated files are set aside on their own. |
 | **Context before code** | Each group has an explanation, a concrete use case and an animated before/after diagram. |
+| **Behaviour checked** | Each use case is split into claims. The agent follows each one through the whole code base, the data path and the other side of the API included, and says whether it is proven, not proven or contradicted, with the files and lines. What needs a look comes first. |
+| **A verdict you can challenge** | Discuss any check, proven or not: the agent verifies what you tell it in the code, then revises the verdict and its proof. |
 | **Answers on the line** | Ask a question on any line: the agent answers in the page, from the code. A discussion can become a review remark. |
 | **Findings you can trust** | Run a code review: each finding is checked against the existing code before you see it, with its proof. Dismissed ones stay listed. |
 | **A clean review** | Your notes are reworded as [Conventional Comments](https://conventionalcomments.org/), with a suggested verdict. You edit, then publish as a single review. |
@@ -24,11 +26,15 @@
 
 ![A group with its use case and before/after diagrams](docs/group.png)
 
-**2. Read, ask, decide** — questions and verified findings sit on their lines.
+**2. See what holds** — what the change claims to do, checked against the code.
+
+![Behaviour checks: a contradicted claim, an unproven one and a proven one](docs/checks.png)
+
+**3. Read, ask, decide** — questions and verified findings sit on their lines.
 
 ![Diff with a question answered by the agent and a verified finding](docs/diff.png)
 
-**3. Publish** — reworded comments and a verdict, sent when you click.
+**4. Publish** — reworded comments and a verdict, sent when you click.
 
 ![Review draft with verdict and Conventional Comments](docs/draft.png)
 
@@ -99,7 +105,7 @@ On first launch, the page asks which review commands, models and effort levels t
 | The server computes | The agent understands |
 | --- | --- |
 | Diff, generated files, line numbers | Groups, explanations, diagrams |
-| Validation of the plan, findings and draft | Answers, verification of findings |
+| Validation of the plan, findings and draft | Behaviour checks, answers, verification of findings |
 | Publication to GitHub | Rewording |
 
 The server refuses whatever is incomplete and says what to fix, so the result does not depend on the model. `SKILL.md` tells the agent how to write its part.
