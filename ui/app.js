@@ -45,8 +45,9 @@ const main = $('#main')
 const S = { data: null, files: new Map(), group: 0, view: 'review', split: localStorage.prrSplit === '1', session: 'away' }
 
 // The key comes in the fragment of the link given by the session; without it, the server rejects every request
-const KEY = location.hash.slice(1) || localStorage.getItem('prr:key') || ''
-if (location.hash) {
+const fragment = /^#[0-9a-f]{32}$/.test(location.hash) ? location.hash.slice(1) : ''
+const KEY = fragment || localStorage.getItem('prr:key') || ''
+if (fragment) {
   localStorage.setItem('prr:key', KEY)
   history.replaceState(null, '', location.pathname)
 }
@@ -56,15 +57,37 @@ async function api(route, body) {
   if (!res.ok) throw new Error(data.error ?? res.statusText)
   return data
 }
-const save = (route, body) => api(route, body).catch((err) => toast(t('error.save', { error: err.message })))
+const save = (route, body) => api(route, body).catch((err) => toast(t('error.save', { error: err.message }), { error: true }))
 
 let toastTimer
-function toast(text) {
+let toastGone = null // what the current toast does when it leaves without its action being used
+function toast(text, { error = false, action, run, gone } = {}) {
   const el = $('#toast') ?? document.body.appendChild(h('<div id="toast" role="status"></div>'))
+  const leave = () => {
+    clearTimeout(toastTimer)
+    const last = toastGone
+    toastGone = null
+    last?.()
+  }
+  leave()
   el.textContent = text
-  clearTimeout(toastTimer)
-  toastTimer = setTimeout(() => (el.textContent = ''), 5000)
+  el.classList.toggle('err', error)
+  toastGone = gone ?? null
+  if (action) {
+    const button = el.appendChild(h(`<button type="button">${esc(action)}</button>`))
+    button.addEventListener('click', () => {
+      toastGone = null
+      clearTimeout(toastTimer)
+      el.textContent = ''
+      run()
+    })
+  }
+  toastTimer = setTimeout(() => {
+    el.textContent = ''
+    leave()
+  }, error ? 8000 : 5000)
 }
+addEventListener('pagehide', () => toastGone?.())
 
 const viewed = (file) => file in S.data.state.viewed
 const fid = (file) => `f-${S.files.get(file).index}`
@@ -103,51 +126,18 @@ const statePill = (id) => {
   return `<span class="pill ${decision ?? 'todo'}">${{ keep: t('finding.kept'), dismiss: t('finding.dismissed') }[decision] ?? t('finding.todo')}</span>`
 }
 
-// A finding is "seen" once you act on it (keep, dismiss, question) or it stays 3 s on screen. Kept in the browser, per PR.
 // Folded discussions, kept per PR in this browser
 const foldedKey = () => `prr:folded:${S.data.pr.url}`
 const foldedIds = () => new Set(JSON.parse(localStorage.getItem(foldedKey()) ?? '[]'))
 
-const seenKey = () => `prr:seen:${S.data.pr.url}`
-const seenIds = () => new Set(JSON.parse(localStorage.getItem(seenKey()) ?? '[]'))
-function markSeen(id) {
-  localStorage.setItem(seenKey(), JSON.stringify([...seenIds().add(id)]))
-  renderFab()
-}
-
-// Three seconds in a row on screen, no scrolling, tab visible: the finding has been read
-const dwell = new Map()
-const startDwell = (target) => {
-  const id = target.dataset.finding
-  clearTimeout(dwell.get(id)?.timer)
-  dwell.set(id, { target, timer: setTimeout(() => (dwell.delete(id), target.isConnected && !document.hidden && markSeen(id)), 3000) })
-}
-const seenWatch = new IntersectionObserver(
-  (entries) => {
-    for (const { target, isIntersecting } of entries) {
-      const id = target.dataset.finding
-      clearTimeout(dwell.get(id)?.timer)
-      dwell.delete(id)
-      if (isIntersecting && !seenIds().has(id)) startDwell(target)
-    }
-  },
-  { threshold: 0.6 },
-)
-// While the page scrolls, the finding goes by unread: the count starts over
-addEventListener('scroll', () => dwell.forEach(({ target }) => startDwell(target)), { passive: true })
-
 function renderFab() {
   const list = S.data.findings.filter((item) => S.data.state.findings[item.id] !== 'published')
-  const seen = seenIds()
-  const done = list.filter((item) => seen.has(item.id)).length
+  const todo = list.filter((item) => !S.data.state.findings[item.id]).length
   $('#fab').hidden = !list.length
-  if (!list.length) $('#fab-list').hidePopover()
-  $('#fab-btn').textContent = plural('fab.button', done, { total: list.length })
+  $('#fab-btn').innerHTML = `<span>${t('fab.label')}</span><span class="gc">${todo ? plural('fab.todo', todo) : I.check}</span>`
   const top = $('#fab-list').scrollTop
-  $('#fab-list').innerHTML = `<p class="head">${plural('fab.head', done, { total: list.length })}</p><ul>${list
-    .map((item) => {
-      return `<li><button type="button" data-id="${esc(item.id)}" class="${seen.has(item.id) ? 'seen' : ''}" ${item.id === S.lastFinding ? 'aria-current="true"' : ''}><span class="where">${seen.has(item.id) ? `${I.check}<span class="sr">${t('seen')}</span> ` : ''}${esc(split2(item.path)[1])}${item.line ? ` · L${esc(item.line)}` : ''}</span><span class="what">${esc(item.body)}</span>${statePill(item.id)}</button></li>`
-    })
+  $('#fab-list').innerHTML = `<ul>${list
+    .map((item) => `<li><button type="button" data-id="${esc(item.id)}" ${item.id === S.lastFinding ? 'aria-current="true"' : ''}><span class="where">${esc(split2(item.path)[1])}${item.line ? ` · L${esc(item.line)}` : ''}</span><span class="what">${inline(item.body)}</span>${statePill(item.id)}</button></li>`)
     .join('')}</ul>`
   $('#fab-list').scrollTop = top
 }
@@ -189,6 +179,7 @@ async function gotoCard(path, selector) {
 function renderGroups() {
   renderReviewing()
   renderFab()
+  updateFinish()
   $('#groups').innerHTML = `<button type="button" class="g" data-g="home" ${S.view === 'home' ? 'aria-current="true"' : ''}><span class="gt">${t('nav.home')}</span></button><ol>${S.data.groups
     .map((group, index) => {
       const done = group.files.filter((file) => viewed(file.path)).length
@@ -204,7 +195,10 @@ function renderGroups() {
 
 function updateFinish() {
   const status = S.data.state.draft.status
-  $('#finish').textContent = status === 'ready' ? t('finish.view') : status === 'pending' ? t('finish.pending') : t('finish.start')
+  const button = $('#finish')
+  button.textContent = status === 'ready' ? t('finish.view') : status === 'pending' ? t('finish.pending') : t('finish.start')
+  button.classList.toggle('primary', S.view !== 'draft' && (status !== 'none' || S.data.files.every((file) => viewed(file.path))))
+  button.toggleAttribute('aria-current', S.view === 'draft')
 }
 
 function setSession(status) {
@@ -230,7 +224,7 @@ function cardHtml(file, shut) {
   return `<section class="file${shut ? ' shut' : ''}" id="${fid(file.path)}" data-path="${esc(file.path)}">
     <header class="fh">
       <button class="tw" type="button" data-act="toggle" aria-expanded="${!shut}" aria-label="${t('file.expand', { path: esc(file.path) })}">${I.chevron}</button>
-      <span class="path"><span class="dir">${esc(dir)}</span>${esc(name)}</span>
+      <h3 class="path"><span class="dir">${esc(dir)}</span>${esc(name)}</h3>
       ${badge ? `<span class="badge" ${file.oldPath ? `title="${t('file.before', { path: esc(file.oldPath) })}"` : ''}>${badge}</span>` : ''}
       <span class="counts"></span>
       <span class="stat"><b class="a">+${file.add}</b><b class="d">−${file.del}</b></span>
@@ -251,8 +245,9 @@ const lazy = new IntersectionObserver(
 history.scrollRestoration = 'manual'
 let restoring = false
 function remember(state) {
-  if (restoring) return
   const now = history.state
+  if (!now || now.view !== state.view || now.group !== state.group) main.focus({ preventScroll: true })
+  if (restoring) return
   if (!now) return history.replaceState(state, '')
   if (now.view === state.view && now.group === state.group) return
   history.replaceState({ ...now, y: scrollY }, '') // where we were, to come back to it
@@ -291,7 +286,7 @@ function showGroup(index) {
     <header class="gh">
       <h2>${badge(index)} ${esc(group.title)}</h2>
       <div class="prose">${md(group.intro)}</div>
-      ${group.useCase ? `<aside class="card usecase"><header><span class="tag">${t('usecase')}</span></header><div class="body">${md(group.useCase)}</div>${diagramsHtml(group)}</aside>` : ''}
+      ${group.useCase ? `<aside class="usecase"><header><span class="tag">${t('usecase')}</span></header><div class="body">${md(group.useCase)}</div>${diagramsHtml(group)}</aside>` : ''}
       <div class="gh-actions">
         <button class="btn" type="button" data-act="general">${I.comment} ${t('group.general')}</button>
         <button class="btn" type="button" data-act="all">${I.check} <span></span></button>
@@ -302,8 +297,8 @@ function showGroup(index) {
     ${group.files.map((ref) => cardHtml(S.files.get(ref.path), viewed(ref.path) || group.collapsed)).join('')}
     <footer class="gf">${
       next
-        ? `<button class="btn" type="button" data-act="next-viewed">${t('group.nextViewed', { title: esc(next.title) })} ${I.right}</button>`
-        : `<button class="btn" type="button" data-act="finish-viewed">${t('group.finishViewed')} ${I.right}</button>`
+        ? `<button class="btn primary" type="button" data-act="next-viewed">${t('group.nextViewed', { title: esc(next.title) })} ${I.right}</button>`
+        : `<button class="btn primary" type="button" data-act="finish-viewed">${t('group.finishViewed')} ${I.right}</button>`
     }</footer>`
   $$('.file', main).forEach((card) => {
     updateCounts(card)
@@ -324,8 +319,8 @@ function markGroupViewed() {
 
 // Each group has its colour and number, the same in the sidebar, the group header and the matrix
 const tint = (index) => {
-  const hue = Math.round((index * 360) / S.data.groups.length + 20) % 360
-  return `--c: light-dark(oklch(0.62 0.14 ${hue}), oklch(0.76 0.12 ${hue}))`
+  const hue = Math.round(195 + (index * 140) / Math.max(S.data.groups.length - 1, 1))
+  return `--c: light-dark(oklch(0.52 0.14 ${hue}), oklch(0.76 0.12 ${hue}))`
 }
 const badge = (index) => `<b class="num" style="${tint(index)}">${index + 1}</b>`
 
@@ -370,13 +365,16 @@ function showHome() {
   const good = review.findings.filter((item) => item.verdict === 'justified')
   const bad = review.findings.filter((item) => item.verdict !== 'justified')
   // One row per setting: label on the left, choice on the right, hint below
-  const pick = (name, legend, options, hint = '') =>
-    `<div class="opt"><span class="lbl" id="lbl-${name}">${legend}</span><div><div class="seg" role="radiogroup" aria-labelledby="lbl-${name}">${Object.entries(options)
-      .map(([value, text]) => `<label><input type="radio" name="${name}" value="${esc(value)}" ${localStorage.getItem(`prr:${name}`) === value ? 'checked' : ''} /><span>${esc(text)}</span></label>`)
+  const pick = (name, legend, options, hint = '') => {
+    const stored = localStorage.getItem(`prr:${name}`)
+    const chosen = [stored, review[name]].find((value) => value in options) ?? Object.keys(options)[0]
+    return `<div class="opt"><span class="lbl" id="lbl-${name}">${legend}</span><div><div class="seg" role="radiogroup" aria-labelledby="lbl-${name}">${Object.entries(options)
+      .map(([value, text]) => `<label><input type="radio" name="${name}" value="${esc(value)}" ${chosen === value ? 'checked' : ''} /><span>${esc(text)}</span></label>`)
       .join('')}</div>${hint ? `<p class="hint">${hint}</p>` : ''}</div></div>`
+  }
   const launch = (label) => `<form class="launch">
     ${review.error ? `<p class="prose err" role="alert">${t('launch.error', { error: esc(review.error) })}</p>` : ''}
-    ${pick('command', t('launch.command'), Object.fromEntries(options.commands.map((item) => [item.id, item.id])), options.commands.filter((item) => item.hint).map((item) => `<code>${esc(item.id)}</code> ${esc(item.hint)}`).join(' · '))}
+    ${pick('command', t('launch.command'), Object.fromEntries(options.commands.map((item) => [item.id, item.id])), options.commands.filter((item) => item.hint).map((item) => `<code>${esc(item.id)}</code>: ${esc(item.hint)}`).join(' · '))}
     ${pick('model', t('launch.model'), Object.fromEntries(options.models.map((name) => [name, name])))}
     ${pick('effort', t('launch.effort'), Object.fromEntries(options.efforts.map((level) => [level, level])), t('launch.effortHint'))}
     <div class="gh-actions"><button class="btn tonal" type="button" data-act="code-review">${label}</button><button class="link" type="button" data-act="edit-config">${t('launch.edit')}</button></div></form>`
@@ -389,7 +387,7 @@ function showHome() {
       <button class="btn" type="button" data-act="add-command">${t('config.add')}</button></fieldset>
     ${field(t('config.models'), 'models', options.models.join(', '), t('config.modelsHint'))}
     ${field(t('config.efforts'), 'efforts', options.efforts.join(', '), t('config.effortsHint'))}
-    <fieldset><legend>${t('save')}</legend><div class="seg" role="radiogroup">
+    <fieldset><legend>${t('config.where')}</legend><div class="seg" role="radiogroup">
       <label><input type="radio" name="target" value="personal" ${options.source === 'repo' ? '' : 'checked'} /><span>${t('config.personal')}</span></label>
       <label><input type="radio" name="target" value="repo" ${options.source === 'repo' ? 'checked' : ''} /><span>${t('config.repo')}</span></label></div>
       <p class="hint">${t('config.paths', { personal: esc(options.paths.personal), repo: esc(options.paths.repo) })}</p></fieldset>
@@ -397,16 +395,18 @@ function showHome() {
   </form>`
   const used = review.model ? ` ${t('review.used', { command: review.command, model: review.model, effort: review.effort })}` : ''
   const place = (item) => `${esc(item.path)}${item.line ? ` · L${esc(item.line)}` : ''}`
+  const rowsHtml = `<ul class="rows">${good.map((item) => `<li><div><p class="where">${place(item)} ${statePill(item.id)}</p><div class="body">${md(item.body)}</div></div><button class="btn" type="button" data-act="goto-finding" data-id="${esc(item.id)}">${t('view')} ${I.right}</button></li>`).join('')}</ul>`
   const reviewHtml =
     review.status !== 'pending' && (!options.source || S.editConfig)
       ? configHtml
       : review.status === 'pending'
       ? `<p class="prose">${t('review.pending', { used: esc(used) })}${good.length ? ` ${plural('review.pendingKept', good.length)}` : ''}</p>
+         ${rowsHtml}
          ${S.session === 'away' || S.session === 'down' ? `<p class="prose err">${t('session.silent')}</p>` : '<i class="sk block"></i>'}`
       : review.status === 'done'
-        ? `<p class="prose">${good.length ? plural('review.done', good.length) : t('review.doneNone')}${bad.length ? `, ${plural('review.rejected', bad.length)}` : ''}.${good.length ? ` ${t('review.decide')}` : ''}</p>
+        ? `<p class="prose">${good.length ? plural('review.done', good.length) : t('review.doneNone')}${bad.length ? `, ${plural('review.rejected', bad.length)}` : ''}.${good.some((item) => !S.data.state.findings[item.id]) ? ` ${t('review.decide')}` : ''}</p>
            ${review.model ? `<p class="hint by-run">${t('review.runWith', { command: esc(review.command), model: esc(review.model), effort: esc(review.effort) })}</p>` : ''}
-           <ul class="rows">${good.map((item) => `<li><div><p class="where">${place(item)} ${statePill(item.id)}</p><div class="body">${md(item.body)}</div></div><button class="btn" type="button" data-act="goto-finding" data-id="${esc(item.id)}">${t('view')} ${I.right}</button></li>`).join('')}</ul>
+           ${rowsHtml}
            ${bad.length ? `<details class="card"><summary><span class="tag">${plural('review.rejectedTitle', bad.length)}</span></summary>${bad.map((item) => `<div class="msg"><p class="where">${place(item)}</p><div class="body">${md(item.body)}</div><div class="uc"><p class="by"><b>${t('review.whyNot')}</b></p><div class="body">${md(item.proof)}</div></div></div>`).join('')}</details>` : ''}
            <details class="again"><summary>${t('review.again')}</summary>${launch(t('review.rerun'))}</details>`
         : `<p class="prose">${t('review.intro')}</p>
@@ -507,7 +507,7 @@ function gapHtml(gap) {
 }
 
 function rowHtml(row, lang) {
-  const num = (side, value, on) => (value == null ? '<i class="n"></i>' : `<i class="n${on ? ' on' : ''}" data-v="${value}"${on ? ` data-s="${side}" data-l="${value}"` : ''}></i>`)
+  const num = (side, value, on) => (value == null ? '<i class="n"></i>' : `<i class="n${on ? ' on' : ''}" data-v="${value}"${on ? ` data-s="${side}" data-l="${value}" role="button" tabindex="-1" aria-label="${t('line.comment', { line: value })}"` : ''}></i>`)
   if (row.t === 'gap') return gapHtml(row)
   if (row.t === 'h') return `<div class="hh">${esc(row.s)}</div>`
   if (row.t === '2') {
@@ -557,7 +557,10 @@ function renderRows(card) {
     for (const end = Math.min(index + CHUNK, list.length); index < end; index++) html += rowHtml(list[index], lang)
     box.insertAdjacentHTML('beforeend', html)
     if (index < list.length) requestAnimationFrame(step)
-    else placeInline(card)
+    else {
+      $('.n.on', box)?.setAttribute('tabindex', 0) // one tab stop per diff, arrows move from there
+      placeInline(card)
+    }
   }
   step()
 }
@@ -613,7 +616,7 @@ function diagramHtml(diagram) {
   const actors = diagram.actors ?? []
   const steps = diagram.steps ?? []
   const col = 172
-  const row = 46
+  const row = 38
   const x = (actor) => col * (Math.max(actors.indexOf(actor), 0) + 0.5)
   const height = 44 + steps.length * row
   const spoken = steps.map((step) => (step.to && step.to !== step.from ? t('diagram.step', { from: step.from, to: step.to, label: step.label }) : t('diagram.self', { from: step.from, label: step.label }))).join('. ')
@@ -633,7 +636,7 @@ function diagramHtml(diagram) {
       ${actors.map((actor) => `<line class="life" x1="${x(actor)}" y1="30" x2="${x(actor)}" y2="${height - 6}"/><text class="actor" x="${x(actor)}" y="18">${esc(actor)}</text>`).join('')}
       ${body}</svg></figure>`
 }
-const diagramsHtml = (owner) => (owner.diagrams ?? []).map(diagramHtml).join('')
+const diagramsHtml = (owner) => (owner.diagrams?.length ? `<div class="dgs">${owner.diagrams.map(diagramHtml).join('')}</div>` : '')
 const playOnSight = new IntersectionObserver((entries) => entries.forEach((entry) => entry.isIntersecting && (entry.target.classList.add('play'), playOnSight.unobserve(entry.target))), { threshold: 0.4 })
 const watchDiagrams = (root) => $$('.dg:not(.play)', root).forEach((el) => playOnSight.observe(el))
 
@@ -661,7 +664,7 @@ function findingCard(finding) {
     ? `<button class="btn" type="button" data-act="finding" data-d="">${t('finding.unkeep')}</button>`
     : `<button class="btn tonal" type="button" data-act="finding" data-d="keep">${t('finding.keep')}</button><button class="btn" type="button" data-act="finding" data-d="dismiss">${t('finding.dismiss')}</button>`
   return h(`<article class="card finding" data-finding="${esc(finding.id)}">
-    <header><span class="tag">${t('review.title')}</span><span class="where">L${esc(finding.line)}</span>${decision === 'keep' ? `<span class="state">${t('finding.keptState')}</span>` : ''}</header>
+    <header><span class="tag">${t('review.title')}</span><span class="where">L${esc(finding.line)}</span>${decision === 'keep' ? statePill(finding.id) : ''}</header>
     <div class="body">${md(finding.body)}</div>
     ${finding.proof ? `<div class="uc"><p class="by"><b>${t('finding.proof')}</b></p><div class="body">${md(finding.proof)}</div></div>` : ''}
     <div class="acts">${acts}<button class="btn" type="button" data-act="ask-finding">${t('ask')}</button></div></article>`)
@@ -683,7 +686,7 @@ function itemCard(item) {
   const folded = foldedIds().has(item.id)
   const replies = question ? 1 + turns.length * 2 : 0
   return h(`<article class="card item ${folded ? 'folded' : ''}" data-item="${esc(item.id)}">
-    <header><button class="fold" type="button" data-act="fold" aria-expanded="${!folded}" aria-label="${t('item.fold')}">${I.chevron}</button><span class="tag">${question ? t('item.question') : t('item.remark')}</span><span class="where">${where(item.anchor)}</span>${replies ? `<span class="where count">${plural('item.messages', replies)}</span>` : ''}<span class="sp"></span>
+    <header><button class="fold" type="button" data-act="fold-item" aria-expanded="${!folded}" aria-label="${t('item.fold')}">${I.chevron}</button><span class="tag">${question ? t('item.question') : t('item.remark')}</span><span class="where">${where(item.anchor)}</span>${replies ? `<span class="where count">${plural('item.messages', replies)}</span>` : ''}<span class="sp"></span>
       ${question ? '' : `<button class="link" type="button" data-act="edit">${t('edit')}</button>`}<button class="link" type="button" data-act="delete">${t('delete')}</button></header>
     <div class="body plain">${esc(item.text)}</div>${answer}</article>`)
 }
@@ -712,7 +715,6 @@ function placeInline(card) {
     put(box, itemCard(item))
   }
   $$('.inl:not(.fa):empty', card).forEach((el) => el.remove())
-  $$('.card.finding[data-finding]', card).forEach((el) => seenWatch.observe(el))
   watchDiagrams(card)
   updateCounts(card)
 }
@@ -733,7 +735,7 @@ function refresh(anchor) {
   if (card) placeInline(card)
 }
 
-function openComposer(box, anchor, { kind = 'remark', text, editId, excerpt = '' } = {}) {
+function openComposer(box, anchor, { kind = 'remark', text, editId, excerpt = '', at } = {}) {
   $(':scope > .composer', box)?.remove()
   const key = `prr:${S.data.pr.url}:${JSON.stringify(anchor)}`
   const form = h(`<form class="composer">
@@ -741,20 +743,21 @@ function openComposer(box, anchor, { kind = 'remark', text, editId, excerpt = ''
       <label><input type="radio" name="kind" value="remark" ${kind === 'remark' ? 'checked' : ''} /><span>${t('item.remark')}</span></label>
       <label><input type="radio" name="kind" value="question" ${kind === 'question' ? 'checked' : ''} /><span>${t('item.question')}</span></label></div>`}
     <textarea name="text" rows="3" aria-label="${t('composer.text')}"></textarea>
-    <div class="row"><p class="hint"></p><button class="btn" type="button" data-cancel>${t('cancel')}</button><button class="btn primary" type="submit"></button></div>
+    <div class="row"><p class="hint"></p><button class="btn" type="button" data-cancel>${t('cancel')}</button><button class="btn tonal" type="submit"></button></div>
   </form>`)
   const area = form.elements.text
   const chosen = () => form.elements.kind?.value ?? 'remark'
   const sync = () => {
     const question = chosen() === 'question'
     area.placeholder = question ? t('composer.questionPlaceholder') : t('composer.remarkPlaceholder')
-    $('.hint', form).textContent = question ? t('composer.questionHint') : t('composer.remarkHint')
+    $('.hint', form).textContent = `${where(anchor) ? `${where(anchor)} · ` : ''}${question ? t('composer.questionHint') : t('composer.remarkHint')}`
     $('[type="submit"]', form).textContent = editId ? t('save') : question ? t('send') : t('composer.add')
   }
   const close = () => {
     localStorage.removeItem(key)
     form.remove()
     $$('.sel', main).forEach((el) => el.classList.remove('sel'))
+    if (at) at.hidden = false
     if (!box.children.length && !box.matches('.fa, .general')) box.remove()
   }
   area.value = text ?? localStorage.getItem(key) ?? ''
@@ -782,7 +785,11 @@ function openComposer(box, anchor, { kind = 'remark', text, editId, excerpt = ''
     close()
     refresh(anchor)
   })
-  box.append(form)
+  // Editing replaces the card with the field, a new entry goes at the end
+  if (at) {
+    at.hidden = true
+    at.after(form)
+  } else box.append(form)
   sync()
   area.focus()
 }
@@ -850,6 +857,28 @@ addEventListener('pointerup', () => {
   drag = null
   commentRange(range)
 })
+// Keyboard: arrows move along the line numbers, Shift extends the range, Enter comments
+let keyRange = null
+main.addEventListener('keydown', (event) => {
+  const gutter = event.target.closest?.('.diff i.n.on')
+  if (!gutter) return
+  const row = gutter.parentElement
+  const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
+  if (step) {
+    event.preventDefault()
+    const all = $$(`i.n.on[data-s="${gutter.dataset.s}"]`, gutter.closest('.diff'))
+    const next = all[all.indexOf(gutter) + step]
+    if (!next) return
+    keyRange = event.shiftKey ? { start: keyRange?.start ?? row, end: next.parentElement, side: rowSide(row, gutter) } : null
+    $$('.sel', main).forEach((el) => el.classList.remove('sel'))
+    if (keyRange) rangeRows(keyRange).forEach((el) => el.classList.add('sel'))
+    next.focus()
+  } else if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    commentRange(keyRange ?? { start: row, end: row, side: rowSide(row, gutter) })
+    keyRange = null
+  }
+})
 
 // ---------- Actions ----------
 
@@ -901,7 +930,6 @@ const acts = {
   // The question anchors where the finding is shown, and carries its text so the session knows what it is about
   'ask-finding': (el) => {
     const finding = S.data.findings.find((item) => item.id === el.closest('[data-finding]').dataset.finding)
-    markSeen(finding.id)
     askAbout(el, finding, t('excerpt.finding', { place: `${finding.path}${finding.line ? `:${finding.line}` : ''}`, body: finding.body, proof: finding.proof ?? '' }))
   },
   'ask-explain': (el) => {
@@ -975,19 +1003,27 @@ const acts = {
     else delete S.data.state.findings[id]
     save('/api/finding', { id, decision: el.dataset.d || null })
     placeInline(card)
-    markSeen(id)
+    renderFab()
   },
   edit: (el) => {
     const item = itemOf(el)
-    openComposer(el.closest('.inl'), item.anchor, { text: item.text, editId: item.id })
+    openComposer(el.closest('.inl'), item.anchor, { text: item.text, editId: item.id, at: el.closest('.card') })
   },
   delete: (el) => {
     const item = itemOf(el)
-    S.data.state.items.splice(S.data.state.items.indexOf(item), 1)
-    save('/api/items', { id: item.id, deleted: true })
+    const at = S.data.state.items.indexOf(item)
+    S.data.state.items.splice(at, 1)
     refresh(item.anchor)
+    toast(t('item.deleted'), {
+      action: t('undo'),
+      run: () => {
+        S.data.state.items.splice(at, 0, item)
+        refresh(item.anchor)
+      },
+      gone: () => fetch('/api/items', { method: 'POST', keepalive: true, headers: { 'x-page-key': KEY, 'content-type': 'application/json' }, body: JSON.stringify({ id: item.id, deleted: true }) }).catch(() => {}),
+    })
   },
-  fold: (el) => {
+  'fold-item': (el) => {
     const card = el.closest('.item')
     const ids = foldedIds()
     const folded = card.classList.toggle('folded')
@@ -1008,7 +1044,12 @@ const acts = {
     void figure.offsetWidth // restarts the animation
     figure.classList.add('play')
   },
-  regen: () => finish(true),
+  regen: (el) => {
+    if (!S.draftEdited || el.dataset.armed) return finish(true)
+    el.dataset.armed = '1'
+    el.textContent = t('draft.regenConfirm')
+    setTimeout(() => el.isConnected && (delete el.dataset.armed, (el.textContent = t('draft.regen'))), 5000)
+  },
   publish: (el) => publish(el),
 }
 
@@ -1048,6 +1089,9 @@ $('#cell-pop').addEventListener('click', (event) => {
   $('#cell-pop').hidePopover()
   acts['goto-file'](button)
 })
+
+// Narrow layout: the sidebar is a sticky bar on top, file headers stick right under it
+new ResizeObserver(() => document.documentElement.style.setProperty('--top', `${getComputedStyle($('#side')).borderBottomWidth === '0px' ? 0 : $('#side').offsetHeight}px`)).observe($('#side'))
 
 // Sidebar width: by mouse, by keyboard (arrows), remembered; double-click to reset
 {
@@ -1125,7 +1169,8 @@ const instructionsHtml = () => `<label class="fld instr"><span>${t('draft.instru
 function recapHtml() {
   const remarks = openItems().filter((item) => item.kind === 'remark')
   const kept = S.data.findings.filter((item) => S.data.state.findings[item.id] === 'keep')
-  const undecided = S.data.findings.filter((item) => !S.data.state.findings[item.id]).length
+  const open = S.data.findings.filter((item) => !S.data.state.findings[item.id])
+  const undecided = open.length
   const row = (place, text, button) => `<li><div><p class="where">${place}</p><div class="body">${md(text)}</div></div>${button}</li>`
   const list = (title, rows, empty) => `<h3>${title}</h3>${rows.length ? `<ul class="rows">${rows.join('')}</ul>` : `<p class="prose muted">${empty}</p>`}`
   return `${list(
@@ -1144,7 +1189,7 @@ function recapHtml() {
     kept.map((item) => row(`${esc(item.path)}${item.line ? ` · L${esc(item.line)}` : ''}`, item.body, `<button class="btn" type="button" data-act="goto-finding" data-id="${esc(item.id)}">${t('view')} ${I.right}</button>`)),
     t('recap.noFindings'),
   )}
-  ${undecided ? `<p class="prose err">${plural('recap.undecided', undecided)}</p>` : ''}`
+  ${undecided ? `<p class="prose err">${plural('recap.undecided', undecided)} <button class="link" type="button" data-act="goto-finding" data-id="${esc(open[0].id)}">${t('recap.decide')}</button></p>` : ''}`
 }
 
 async function finish(again) {
@@ -1211,14 +1256,28 @@ function showDraft(publishedUrl) {
         <p class="orig">${t('draft.original', { text: esc(item.original) })}</p></article>`,
       )
       .join('')}
-    ${instructionsHtml()}
-    <div class="row"><p class="err" role="alert"></p><button class="btn" type="button" data-act="regen">${t('draft.regen')}</button><button class="btn primary" type="button" data-act="publish">${t('draft.publish')}</button></div>
+    <p class="sending" role="status"></p>
+    <div class="row"><p class="err" role="alert"></p><span class="hint saved" role="status"></span><button class="btn primary" type="button" data-act="publish">${t('draft.publish')}</button></div>
+    <details class="again"><summary>${t('draft.rewrite')}</summary>${instructionsHtml()}
+      <div class="gh-actions"><button class="btn" type="button" data-act="regen">${t('draft.regen')}</button></div></details>
   </form>`
+  S.draftEdited = false
+  const form = $('.draft', main)
+  // What Publish sends, kept in step with the form
+  const sum = () => {
+    const kept = $$('.d-item .keep:checked', form).length
+    $('.sending', form).innerHTML = [`<b>${verdicts[form.elements.verdict.value] ?? verdicts.COMMENT}</b>`, plural('draft.comments', kept), t('draft.as', { viewer: esc(S.data.viewer), pr: `${esc(S.data.repo)} #${S.data.pr.number}` }), left ? `<span class="warn">${plural('draft.left', left)}</span>` : ''].filter(Boolean).join(' · ')
+  }
+  sum()
   let timer
-  $('.draft', main).addEventListener('submit', (event) => event.preventDefault())
-  $('.draft', main).addEventListener('input', () => {
+  form.addEventListener('submit', (event) => event.preventDefault())
+  form.addEventListener('input', (event) => {
+    sum()
+    if (event.target.name === 'instructions') return
+    S.draftEdited = true
+    $('.saved', form).textContent = ''
     clearTimeout(timer)
-    timer = setTimeout(saveDraft, 400)
+    timer = setTimeout(() => saveDraft().then(() => form.isConnected && ($('.saved', form).textContent = t('draft.saved')), (err) => toast(t('error.save', { error: err.message }), { error: true })), 400)
   })
 }
 
@@ -1313,11 +1372,14 @@ function localize() {
 
 async function init() {
   localize()
+  $('#help-btn').innerHTML = I.keys
+  if (!/Mac|iPhone|iPad/.test(navigator.platform)) $$('#help kbd').forEach((key) => key.textContent === '⌘' && (key.textContent = 'Ctrl'))
   try {
     S.data = await api('/api/review')
   } catch (err) {
+    document.body.classList.add('dead')
     $('#pr-title').textContent = t('init.unavailable')
-    return (main.innerHTML = `<p class="empty">${t('init.unreachable', { error: esc(err.message) })}</p>`)
+    return (main.innerHTML = `<p class="prose err" role="alert">${t('init.unreachable', { error: esc(err.message) })}</p>`)
   }
   const { pr, repo, files, groups } = S.data
   // The group the server creates for generated files is the only plan text that is not data
@@ -1328,7 +1390,6 @@ async function init() {
   $('#pr-link').href = pr.url
   $('#pr-title').textContent = pr.title
   $('#pr-meta').textContent = t('pr.meta', { author: pr.author, head: pr.head, base: pr.base })
-  $('#help-btn').innerHTML = I.keys
   setSession(S.data.session)
   $('#reviewing').addEventListener('click', showHome)
   updateFinish()

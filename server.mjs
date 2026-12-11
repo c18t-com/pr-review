@@ -364,7 +364,7 @@ function serve(dir, { open = true } = {}) {
 
   const pending = () => [
     ...state.items.filter((item) => item.kind === 'remark' && !item.published).map((item) => ({ id: item.id, source: 'remark', anchor: item.anchor, text: item.text, excerpt: item.excerpt })),
-    ...justified().filter((item) => state.findings[item.id] === 'keep').map((item) => ({ id: item.id, source: 'finding', anchor: { type: 'line', path: item.path, line: item.line, startLine: item.startLine, side: item.side }, text: item.body })),
+    ...justified().filter((item) => state.findings[item.id] === 'keep').map((item) => ({ id: item.id, source: 'finding', anchor: { type: 'line', path: item.path, line: item.line, startLine: item.startLine, side: item.side }, text: item.body, excerpt: item.match ?? '' })),
   ]
 
   function publish() {

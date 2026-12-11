@@ -24,21 +24,22 @@
 
       <nav id="groups" data-i18n-attr="aria-label:groups.label"></nav>
 
+      <details id="fab" hidden>
+        <summary id="fab-btn"></summary>
+        <div id="fab-list"></div>
+      </details>
+
       <footer>
-        <p id="session" data-status="away"><i></i><span data-i18n="session.connecting"></span></p>
+        <p id="session" data-status="connecting"><i></i><span data-i18n="session.connecting"></span></p>
         <div class="actions">
           <button id="finish" class="btn primary" type="button" data-i18n="finish.start"></button>
-          <button id="help-btn" class="btn icon" type="button" popovertarget="help" data-i18n-attr="aria-label:help.label"></button>
+          <button id="help-btn" class="btn icon" type="button" popovertarget="help" data-i18n-attr="aria-label:help.label,title:help.label"></button>
         </div>
       </footer>
     </aside>
 
     <main id="main" tabindex="-1"></main>
 
-    <div id="fab" hidden>
-      <button id="fab-btn" class="btn tonal" type="button" popovertarget="fab-list"></button>
-      <div id="fab-list" popover="manual" data-i18n-attr="aria-label:fab.label"></div>
-    </div>
     <div id="cell-pop" popover></div>
     <div id="help" popover>
       <h2 data-i18n="help.title"></h2>
