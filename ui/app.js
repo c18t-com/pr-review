@@ -674,7 +674,7 @@ function itemCard(item) {
     : `${said(item.answer)}${turns.map((turn) => `<div class="answer"><p class="by"><b class="me">${t('you')}</b></p><div class="body plain">${esc(turn.q)}</div></div>${said(turn.a)}`).join('')}${
         waiting
           ? ''
-          : `<form class="follow"><textarea name="text" rows="1" placeholder="${t('follow.placeholder')}" aria-label="${t('follow.label')}"></textarea><div class="acts"><button class="btn tonal" type="submit">${t('send')}</button><button class="btn" type="button" data-act="to-remark">${t('follow.toRemark')}</button></div></form>`
+          : `<form class="follow"><textarea name="text" rows="1" placeholder="${t('follow.placeholder')}" aria-label="${t('follow.label')}"></textarea><div class="acts"><button class="btn tonal" type="submit">${t('send')}</button><button class="btn" type="button" data-act="to-remark" ${item.remarkPending ? 'disabled' : ''}>${t(item.remarkPending ? 'follow.remarkPending' : 'follow.toRemark')}</button></div></form>`
       }`
   return h(`<article class="card item" data-item="${esc(item.id)}">
     <header><span class="tag">${question ? t('item.question') : t('item.remark')}</span><span class="where">${where(item.anchor)}</span><span class="sp"></span>
@@ -983,7 +983,9 @@ const acts = {
   },
   'to-remark': (el) => {
     const item = itemOf(el)
-    openComposer(el.closest('.inl'), item.anchor, { text: item.turns?.at(-1)?.a ?? item.answer, excerpt: item.excerpt })
+    item.remarkPending = true // page-only: a reload offers the button again if the session never answered
+    save('/api/items', { id: item.id, toRemark: true })
+    refresh(item.anchor)
   },
   back: () => showGroup(S.group),
   replay: (el) => {
@@ -1251,6 +1253,13 @@ function listen() {
     const item = S.data.state.items.find((entry) => entry.id === id)
     if (!item) return
     Object.assign(item, { answer, turns })
+    refresh(item.anchor)
+  })
+  source.addEventListener('remark', (event) => {
+    const { from, item } = JSON.parse(event.data)
+    const asked = S.data.state.items.find((entry) => entry.id === from)
+    if (asked) asked.remarkPending = false
+    S.data.state.items.push(item)
     refresh(item.anchor)
   })
   source.addEventListener('review', (event) => {

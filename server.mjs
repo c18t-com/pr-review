@@ -453,6 +453,13 @@ function serve(dir, { open = true } = {}) {
         const history = [{ question: item.text, answer: item.answer }, ...turns.map((turn) => ({ question: turn.q, answer: turn.a }))]
         turns.push({ q: text })
         emit({ type: 'question', id: item.id, anchor: item.anchor, text, excerpt: item.excerpt, history })
+      } else if (index >= 0 && body.toRemark) {
+        // The session turns the whole discussion into one remark, not just its last answer
+        const item = state.items[index]
+        const turns = item.turns ?? []
+        if (item.kind !== 'question' || item.answer == null || turns.some((turn) => turn.a == null)) throw Object.assign(new Error('Claude has not answered the previous question yet.'), { code: 409 })
+        const history = [{ question: item.text, answer: item.answer }, ...turns.map((turn) => ({ question: turn.q, answer: turn.a }))]
+        emit({ type: 'remark', id: item.id, anchor: item.anchor, excerpt: item.excerpt, history })
       } else if (index >= 0) Object.assign(state.items[index], { text: String(body.text) })
       else {
         const item = {
@@ -527,13 +534,24 @@ function serve(dir, { open = true } = {}) {
     'POST /api/publish': () => publish(),
     'POST /session/answer': (query, body) => {
       const item = state.items.find((candidate) => candidate.id === body.id)
-      if (!item) throw Object.assign(new Error(`Question ${body.id} introuvable.`), { code: 404 })
+      if (!item) throw Object.assign(new Error(`Question ${body.id} not found.`), { code: 404 })
       const open = item.turns?.find((turn) => turn.a == null)
       if (open) open.a = String(body.text)
       else item.answer = String(body.text)
       save()
       broadcast('answer', { id: item.id, answer: item.answer, turns: item.turns ?? [] })
       return {}
+    },
+    'POST /session/remark': (query, body) => {
+      const from = state.items.find((candidate) => candidate.id === body.id)
+      const text = String(body.text ?? '').trim()
+      if (!from) throw Object.assign(new Error(`Question ${body.id} not found.`), { code: 404 })
+      if (!text) throw refuse(['the remark is empty: write it on stdin'])
+      const item = { id: sha(`${from.id}:${text}:${Date.now()}`).slice(0, 8), kind: 'remark', anchor: from.anchor, text, excerpt: from.excerpt, hash: from.hash }
+      state.items.push(item)
+      save()
+      broadcast('remark', { from: from.id, item })
+      return { id: item.id }
     },
     'POST /session/findings': (query, body) => {
       if (body.error) {
@@ -763,6 +781,7 @@ async function main([command, ...args]) {
     // The instructions come with each event: they do not rely on the model's memory.
     const self = `node ${fileURLToPath(import.meta.url)}`
     const todo = {
+      remark: (event) => `remark ${event.id}: turn the whole discussion (history) into one remark for the PR author, see 'The remark' in SKILL.md, then: ${self} remark ${dir} ${event.id}  (remark on stdin)`,
       question: (event) => `question ${event.id}${event.history ? ' (follow-up in a discussion, see history)' : ''}: answer from the code, with a concrete use case, then: ${self} answer ${dir} ${event.id}  (answer on stdin)`,
       review: (event) => `review: have PR ${event.pr} reviewed by the ${event.command} command, with the ${event.model} model and ${event.effort} effort, without posting or fixing anything. If you cannot honour these three choices, send {"error":"…"} to findings.${event.known?.length ? ` ${event.known.length} finding(s) are already in the page (known): send only the new ones.` : ''} Challenge each finding against the existing code, then: ${self} findings ${dir}  (JSON on stdin, see SKILL.md "The code review")`,
       finish: (event) => `finish: rewrite the ${event.items.length} item(s) as Conventional Comments${event.instructions ? ', following `instructions` (the user\'s guidance for this draft)' : ''}, then: ${self} draft ${dir}  (JSON on stdin, see SKILL.md "The draft")`,
@@ -773,11 +792,12 @@ async function main([command, ...args]) {
     if (!list.some((event) => event.type === 'published')) console.log(`# Then run it again right away: ${self} wait ${dir}${seconds ? ` --timeout ${seconds}` : ''}`)
     return
   }
+  if (command === 'remark') return console.log(await call(dir, 'POST', '/session/remark', { id: args[1], text: stdin().trim() }))
   if (command === 'answer') return console.log(await call(dir, 'POST', '/session/answer', { id: args[1], text: stdin().trim() }))
   if (command === 'findings') return console.log(await call(dir, 'POST', '/session/findings', JSON.parse(stdin())))
   if (command === 'draft') return console.log(await call(dir, 'POST', '/session/draft', JSON.parse(stdin())))
   if (command === 'stop') return call(dir, 'POST', '/session/stop', {}).catch(() => {})
-  fail('Usage: server.mjs prepare [pr] | check <dir> | start <dir> [--no-open] | serve <dir> [--no-open] | wait <dir> [--timeout s] | answer <dir> <id> | findings <dir> | draft <dir> | stop <dir> | update')
+  fail('Usage: server.mjs prepare [pr] | check <dir> | start <dir> [--no-open] | serve <dir> [--no-open] | wait <dir> [--timeout s] | answer <dir> <id> | remark <dir> <id> | findings <dir> | draft <dir> | stop <dir> | update')
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2)).catch((err) => fail(err.message))

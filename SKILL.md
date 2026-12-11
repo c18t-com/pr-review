@@ -86,6 +86,10 @@ Text accepts `code`, `**bold**`, code blocks and paragraphs. No headings, lists 
 
 Answer from the code (`anchor` and `excerpt` say where), not from memory. When `excerpt` quotes a code review finding or a "To understand" explanation, the question is about that finding or that explanation: reread the code it points at before answering, and say so if the question calls them into doubt. Short and direct, with a concrete use case when the question is about how the code works. If the event carries `history`, it is a follow-up in a discussion: `text` is the new question, `history` the previous exchanges; answer in their continuity, without repeating them.
 
+### `remark`: The remark
+
+The user asked to turn a discussion into a review remark. `history` holds every question and answer of that discussion, `anchor` and `excerpt` say which code it is about. Write one remark for the PR author, not a copy of your last answer: what the discussion established about the code, why it matters, and what you suggest, in a few sentences the author can act on without having read the discussion. Leave out what the discussion cleared up as a non-issue; if nothing is left to tell the author, say so in one sentence rather than inventing a problem. Send it with `SRV remark <dir> <id>` (text on stdin). The user edits or deletes it in the page, and the draft rewrites it as a Conventional Comment later.
+
 ### `review`: The code review
 
 1. **Review.** The event carries `command`, `model` and `effort`, chosen by the user: never replace them with your own. Have PR `pr` reviewed by `command` (a skill, a command or a saved prompt, depending on your tool), run with this `model` and this `effort`: usually a subagent set up that way. The command must not post or fix anything: for Claude Code's `code-review`, pass `effort` as the level, without `--comment` or `--fix`. Collect the list of findings.
