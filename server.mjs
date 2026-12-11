@@ -436,6 +436,16 @@ function serve(dir, { open = true } = {}) {
       const index = state.items.findIndex((item) => item.id === body.id)
       if (body.deleted) {
         if (index >= 0) state.items.splice(index, 1)
+      } else if (index >= 0 && body.followup != null) {
+        // Suite d'une discussion : la session reçoit la nouvelle question avec tous les échanges précédents
+        const item = state.items[index]
+        const text = String(body.followup).trim()
+        const turns = (item.turns ??= [])
+        if (item.kind !== 'question' || !text) throw Object.assign(new Error('Question vide.'), { code: 400 })
+        if (item.answer == null || turns.some((turn) => turn.a == null)) throw Object.assign(new Error('Claude n’a pas encore répondu à la question précédente.'), { code: 409 })
+        const history = [{ question: item.text, answer: item.answer }, ...turns.map((turn) => ({ question: turn.q, answer: turn.a }))]
+        turns.push({ q: text })
+        emit({ type: 'question', id: item.id, anchor: item.anchor, text, excerpt: item.excerpt, history })
       } else if (index >= 0) Object.assign(state.items[index], { text: String(body.text) })
       else {
         const item = {
@@ -508,9 +518,11 @@ function serve(dir, { open = true } = {}) {
     'POST /session/answer': (query, body) => {
       const item = state.items.find((candidate) => candidate.id === body.id)
       if (!item) throw Object.assign(new Error(`Question ${body.id} introuvable.`), { code: 404 })
-      item.answer = String(body.text)
+      const open = item.turns?.find((turn) => turn.a == null)
+      if (open) open.a = String(body.text)
+      else item.answer = String(body.text)
       save()
-      broadcast('answer', { id: item.id, text: item.answer })
+      broadcast('answer', { id: item.id, answer: item.answer, turns: item.turns ?? [] })
       return {}
     },
     'POST /session/findings': (query, body) => {
@@ -735,7 +747,7 @@ async function main([command, ...args]) {
     // La marche à suivre accompagne chaque évènement : elle ne dépend pas de la mémoire du modèle.
     const self = `node ${fileURLToPath(import.meta.url)}`
     const todo = {
-      question: (event) => `question ${event.id} : réponds à partir du code, avec un cas d'usage concret, puis : ${self} answer ${dir} ${event.id}  (réponse sur stdin)`,
+      question: (event) => `question ${event.id}${event.history ? ' (suite d\'une discussion, voir history)' : ''} : réponds à partir du code, avec un cas d'usage concret, puis : ${self} answer ${dir} ${event.id}  (réponse sur stdin)`,
       review: (event) => `review : fais passer la PR ${event.pr} en review par la commande ${event.command}, avec le modèle ${event.model} et l'effort ${event.effort}, sans rien poster ni corriger. Si tu ne peux pas respecter ces trois choix, envoie {"error":"…"} à findings. Challenge chaque constat contre le code existant, puis : ${self} findings ${dir}  (JSON sur stdin, voir SKILL.md « La review de code »)`,
       finish: (event) => `finish : reformule les ${event.items.length} item(s) en Conventional Comments${event.instructions ? ', en suivant `instructions` (consignes de l\'utilisateur pour ce brouillon)' : ''}, puis : ${self} draft ${dir}  (JSON sur stdin, voir SKILL.md « Le brouillon »)`,
       published: (event) => `published : donne ${event.url} à l'utilisateur, puis : ${self} stop ${dir}. N'écoute plus.`,

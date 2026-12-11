@@ -616,11 +616,17 @@ function findingCard(finding) {
 
 function itemCard(item) {
   const question = item.kind === 'question'
+  const said = (text) => (text != null ? `<div class="answer"><p class="by"><b>Claude</b></p><div class="body">${md(text)}</div></div>` : `<div class="answer wait" role="status"><i class="sk"></i><span>${S.session === 'listening' || S.session === 'busy' ? 'Claude lit ta question…' : 'En attente de la session Claude'}</span></div>`)
+  const turns = item.turns ?? []
+  const waiting = item.answer == null || turns.some((turn) => turn.a == null)
+  // La discussion continue tant qu'on veut : chaque réponse rouvre une zone de saisie
   const answer = !question
     ? ''
-    : item.answer != null
-      ? `<div class="answer"><p class="by"><b>Claude</b></p><div class="body">${md(item.answer)}</div><div class="acts"><button class="btn" type="button" data-act="to-remark">En faire une remarque</button></div></div>`
-      : `<div class="answer wait" role="status"><i class="sk"></i><span>${S.session === 'listening' || S.session === 'busy' ? 'Claude lit ta question…' : 'En attente de la session Claude'}</span></div>`
+    : `${said(item.answer)}${turns.map((turn) => `<div class="answer"><p class="by"><b class="me">Toi</b></p><div class="body plain">${esc(turn.q)}</div></div>${said(turn.a)}`).join('')}${
+        waiting
+          ? ''
+          : `<form class="follow"><textarea name="text" rows="1" placeholder="Poursuivre la discussion…" aria-label="Poursuivre la discussion"></textarea><div class="acts"><button class="btn tonal" type="submit">Envoyer à Claude</button><button class="btn" type="button" data-act="to-remark">En faire une remarque</button></div></form>`
+      }`
   return h(`<article class="card item" data-item="${esc(item.id)}">
     <header><span class="tag">${question ? 'Question à Claude' : 'Remarque'}</span><span class="where">${where(item.anchor)}</span><span class="sp"></span>
       ${question ? '' : '<button class="link" type="button" data-act="edit">Modifier</button>'}<button class="link" type="button" data-act="delete">Supprimer</button></header>
@@ -907,7 +913,7 @@ const acts = {
   },
   'to-remark': (el) => {
     const item = itemOf(el)
-    openComposer(el.closest('.inl'), item.anchor, { text: item.answer, excerpt: item.excerpt })
+    openComposer(el.closest('.inl'), item.anchor, { text: item.turns?.at(-1)?.a ?? item.answer, excerpt: item.excerpt })
   },
   back: () => showGroup(S.group),
   replay: (el) => {
@@ -924,6 +930,24 @@ main.addEventListener('click', (event) => {
   const el = event.target.closest('[data-act]')
   if (el && acts[el.dataset.act]) acts[el.dataset.act](el, el.closest('.file'), el.dataset.act)
 })
+main.addEventListener('submit', async (event) => {
+  const form = event.target.closest('form.follow')
+  if (!form) return
+  event.preventDefault()
+  const text = form.elements.text.value.trim()
+  if (!text) return form.elements.text.focus()
+  const item = S.data.state.items.find((entry) => entry.id === form.closest('[data-item]').dataset.item)
+  try {
+    await api('/api/items', { id: item.id, followup: text })
+  } catch (err) {
+    return toast(`Envoi impossible : ${err.message}`)
+  }
+  ;(item.turns ??= []).push({ q: text })
+  refresh(item.anchor)
+})
+main.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && event.target.closest('form.follow')) event.target.form.requestSubmit()
+})
 main.addEventListener('change', (event) => {
   if (event.target.dataset.act === 'viewed') setViewed([event.target.closest('.file').dataset.path], event.target.checked)
 })
@@ -932,6 +956,33 @@ $('#groups').addEventListener('click', (event) => {
   if (button) button.dataset.g === 'home' ? showHome() : showGroup(+button.dataset.g)
 })
 $('#finish').addEventListener('click', () => finish())
+
+// Largeur de la barre latérale : à la souris, au clavier (flèches), mémorisée ; double-clic pour rétablir
+{
+  const handle = $('#resize')
+  const setSide = (px) => {
+    if (px == null) {
+      localStorage.removeItem('prr:side')
+      return document.documentElement.style.removeProperty('--side')
+    }
+    const width = Math.round(Math.max(224, Math.min(px, 640, innerWidth * 0.6)))
+    document.documentElement.style.setProperty('--side', `${width}px`)
+    localStorage.setItem('prr:side', width)
+  }
+  if (localStorage.getItem('prr:side')) setSide(+localStorage.getItem('prr:side'))
+  handle.addEventListener('pointerdown', (event) => {
+    handle.setPointerCapture(event.pointerId)
+    handle.classList.add('on')
+    event.preventDefault()
+  })
+  handle.addEventListener('pointermove', (event) => handle.hasPointerCapture(event.pointerId) && setSide(event.clientX))
+  handle.addEventListener('pointerup', () => handle.classList.remove('on'))
+  handle.addEventListener('dblclick', () => setSide(null))
+  handle.addEventListener('keydown', (event) => {
+    const step = { ArrowLeft: -16, ArrowRight: 16 }[event.key]
+    if (step) setSide($('#side').offsetWidth + step)
+  })
+}
 $('#fab-list').addEventListener('click', (event) => {
   const button = event.target.closest('[data-id]')
   if (!button) return
@@ -1115,10 +1166,10 @@ function listen() {
   let lost = false
   source.addEventListener('session', (event) => setSession(JSON.parse(event.data)))
   source.addEventListener('answer', (event) => {
-    const { id, text } = JSON.parse(event.data)
+    const { id, answer, turns } = JSON.parse(event.data)
     const item = S.data.state.items.find((entry) => entry.id === id)
     if (!item) return
-    item.answer = text
+    Object.assign(item, { answer, turns })
     refresh(item.anchor)
   })
   source.addEventListener('review', (event) => {

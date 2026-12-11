@@ -83,7 +83,7 @@ Le texte accepte `code`, `**gras**`, les blocs de code et les paragraphes. Pas d
 
 ### `question`
 
-Réponds à partir du code (`anchor` et `excerpt` disent où), pas de mémoire. Quand `excerpt` commence par « Constat de la review de code » ou par « Explication « Pour comprendre » », la question porte sur ce constat ou sur cette explication : relis le code visé avant de répondre, et dis-le si la question les remet en cause. Court et direct, avec un cas d'usage concret quand la question porte sur le fonctionnement du code.
+Réponds à partir du code (`anchor` et `excerpt` disent où), pas de mémoire. Quand `excerpt` commence par « Constat de la review de code » ou par « Explication « Pour comprendre » », la question porte sur ce constat ou sur cette explication : relis le code visé avant de répondre, et dis-le si la question les remet en cause. Court et direct, avec un cas d'usage concret quand la question porte sur le fonctionnement du code. Si l'évènement porte `history`, c'est la suite d'une discussion : `text` est la nouvelle question, `history` les échanges précédents ; réponds dans leur continuité, sans les répéter.
 
 ### `review` : la review de code
 

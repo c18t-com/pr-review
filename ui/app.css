@@ -36,7 +36,7 @@ html {
 body {
   margin: 0;
   display: grid;
-  grid-template-columns: 19rem minmax(0, 1fr);
+  grid-template-columns: var(--side, 19rem) minmax(0, 1fr);
   background: var(--bg);
   color: var(--text);
   font: 400 0.875rem/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -1553,4 +1553,37 @@ input[type='text']::placeholder {
 h2 .num {
   vertical-align: 0.125rem;
   margin-right: 0.25rem;
+}
+
+/* Suite d'une discussion avec Claude */
+.answer .by .me {
+  color: var(--text);
+}
+.follow {
+  margin-top: 0.625rem;
+  padding-top: 0.625rem;
+  border-top: 1px solid var(--line);
+}
+.follow textarea {
+  width: 100%;
+  field-sizing: content;
+  min-height: 2.25rem;
+}
+
+/* Poignée de largeur de la barre latérale */
+#resize {
+  position: absolute;
+  top: 0;
+  right: -0.25rem;
+  z-index: 3;
+  width: 0.5rem;
+  height: 100%;
+  cursor: col-resize;
+  touch-action: none;
+}
+#resize:hover,
+#resize:focus-visible,
+#resize.on {
+  outline: none;
+  background: linear-gradient(to right, transparent 37.5%, var(--accent) 37.5%, var(--accent) 62.5%, transparent 62.5%);
 }
