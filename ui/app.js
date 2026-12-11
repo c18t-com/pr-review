@@ -106,19 +106,26 @@ function markSeen(id) {
   renderFab()
 }
 
-// Trois secondes d'affilée à l'écran, onglet visible : le constat a été lu
+// Trois secondes d'affilée à l'écran, sans défilement, onglet visible : le constat a été lu
 const dwell = new Map()
+const startDwell = (target) => {
+  const id = target.dataset.finding
+  clearTimeout(dwell.get(id)?.timer)
+  dwell.set(id, { target, timer: setTimeout(() => (dwell.delete(id), target.isConnected && !document.hidden && markSeen(id)), 3000) })
+}
 const seenWatch = new IntersectionObserver(
   (entries) => {
     for (const { target, isIntersecting } of entries) {
       const id = target.dataset.finding
-      clearTimeout(dwell.get(id))
+      clearTimeout(dwell.get(id)?.timer)
       dwell.delete(id)
-      if (isIntersecting && !seenIds().has(id)) dwell.set(id, setTimeout(() => target.isConnected && !document.hidden && markSeen(id), 3000))
+      if (isIntersecting && !seenIds().has(id)) startDwell(target)
     }
   },
   { threshold: 0.6 },
 )
+// Tant que la page défile, on passe sur le constat sans le lire : le compte repart de zéro
+addEventListener('scroll', () => dwell.forEach(({ target }) => startDwell(target)), { passive: true })
 
 function renderFab() {
   const list = S.data.findings.filter((item) => S.data.state.findings[item.id] !== 'published')
