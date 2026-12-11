@@ -1,34 +1,34 @@
 <!doctype html>
-<html lang="fr">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Review de PR</title>
+    <title data-i18n="page.title">PR review</title>
     <link rel="stylesheet" href="/app.css" />
   </head>
   <body>
     <aside id="side">
-      <div id="resize" role="separator" aria-orientation="vertical" aria-label="Largeur de la barre latérale" tabindex="0" title="Glisser pour élargir, double-clic pour rétablir"></div>
+      <div id="resize" role="separator" aria-orientation="vertical" data-i18n-attr="aria-label:side.resize.label,title:side.resize.title" tabindex="0"></div>
       <header class="pr">
         <a id="pr-link" target="_blank" rel="noreferrer"></a>
-        <h1 id="pr-title">Chargement de la review…</h1>
+        <h1 id="pr-title" data-i18n="page.loading"></h1>
         <p id="pr-meta"></p>
       </header>
 
-      <section class="progress" aria-label="Avancement">
-        <p><strong id="pct">0 %</strong> <span id="left"></span></p>
+      <section class="progress" data-i18n-attr="aria-label:progress.label">
+        <p><strong id="pct"></strong> <span id="left"></span></p>
         <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-labelledby="left"><i id="bar"></i></div>
       </section>
 
       <button id="reviewing" type="button" hidden><i></i><span></span></button>
 
-      <nav id="groups" aria-label="Groupes de fichiers"></nav>
+      <nav id="groups" data-i18n-attr="aria-label:groups.label"></nav>
 
       <footer>
-        <p id="session" data-status="away"><i></i><span>Connexion…</span></p>
+        <p id="session" data-status="away"><i></i><span data-i18n="session.connecting"></span></p>
         <div class="actions">
-          <button id="finish" class="btn primary" type="button">Terminer la review</button>
-          <button id="help-btn" class="btn icon" type="button" popovertarget="help" aria-label="Raccourcis clavier"></button>
+          <button id="finish" class="btn primary" type="button" data-i18n="finish.start"></button>
+          <button id="help-btn" class="btn icon" type="button" popovertarget="help" data-i18n-attr="aria-label:help.label"></button>
         </div>
       </footer>
     </aside>
@@ -37,30 +37,30 @@
 
     <div id="fab" hidden>
       <button id="fab-btn" class="btn tonal" type="button" popovertarget="fab-list"></button>
-      <div id="fab-list" popover="manual" aria-label="Constats de la review de code"></div>
+      <div id="fab-list" popover="manual" data-i18n-attr="aria-label:fab.label"></div>
     </div>
     <div id="cell-pop" popover></div>
     <div id="help" popover>
-      <h2>Raccourcis</h2>
+      <h2 data-i18n="help.title"></h2>
       <dl>
         <dt><kbd>j</kbd> <kbd>k</kbd></dt>
-        <dd>Fichier suivant, précédent</dd>
+        <dd data-i18n="help.file"></dd>
         <dt><kbd>v</kbd></dt>
-        <dd>Marquer le fichier relu</dd>
+        <dd data-i18n="help.viewed"></dd>
         <dt><kbd>n</kbd> <kbd>p</kbd></dt>
-        <dd>Groupe suivant, précédent</dd>
+        <dd data-i18n="help.group"></dd>
         <dt><kbd>e</kbd></dt>
-        <dd>Tout replier ou tout déplier</dd>
+        <dd data-i18n="help.fold"></dd>
         <dt><kbd>c</kbd></dt>
-        <dd>Commenter le fichier</dd>
+        <dd data-i18n="help.comment"></dd>
         <dt><kbd>s</kbd></dt>
-        <dd>Unifié ou côte à côte</dd>
+        <dd data-i18n="help.split"></dd>
         <dt><kbd>⌘</kbd> <kbd>↵</kbd></dt>
-        <dd>Valider la saisie</dd>
+        <dd data-i18n="help.submit"></dd>
         <dt><kbd>Esc</kbd></dt>
-        <dd>Annuler la saisie</dd>
+        <dd data-i18n="help.cancel"></dd>
       </dl>
-      <p>Une ligne : clic sur son numéro. Une plage : glisser sur les numéros.</p>
+      <p data-i18n="help.lines"></p>
     </div>
 
     <script src="/hljs.min.js"></script>

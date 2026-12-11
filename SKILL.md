@@ -1,140 +1,140 @@
 ---
 name: pr-review
-description: Review interactive d'une PR GitHub dans une page locale. Les fichiers sont présentés par groupes logiques avec des explications, des cas d'usage et des schémas animés ; l'utilisateur coche ce qu'il a relu, note ses remarques, pose des questions auxquelles la session répond en direct, peut lancer une review de code dont les constats sont vérifiés, puis la review part sur GitHub après sa validation. À utiliser quand l'utilisateur demande une « review interactive », de « relire une PR avec moi », ou tape /pr-review.
+description: Interactive review of a GitHub PR in a local page. Files are presented in logical groups with explanations, use cases and animated diagrams; the user ticks what they have reviewed, writes down remarks, asks questions the session answers live, can run a code review whose findings are verified, then the review goes to GitHub once they approve it. Use when the user asks for an "interactive review" or a "review interactive", to "review a PR with me" or "relire une PR avec moi", or types /pr-review.
 ---
 
-# Review interactive d'une PR
+# Interactive PR review
 
-Le serveur fait tout ce qui se calcule : diff, fichiers générés, numéros de ligne, validation, publication. Toi, tu écris ce qui demande de comprendre le code : le plan de lecture, les réponses, la vérification des constats, la reformulation. Le serveur **refuse** ce qui est incomplet et dit quoi corriger : suis ses messages à la lettre, ils priment sur ton intuition.
+**Language: everything you write for the user is in the user's language**, the one they use in the session, whatever the language of this skill, of the code or of the PR. That covers the plan (`summary`, group titles, intros, file notes, use cases, diagram labels, explanations), the answers to questions, the code review findings (`body`, `proof`) and the draft comments. Only code identifiers and Conventional Comments labels stay as they are. The examples below are in English because this file is; write yours in the user's language.
 
-C'est une review : tu ne corriges pas le code et tu ne postes rien sur GitHub, c'est la page qui publie quand l'utilisateur clique.
+The server does everything that can be computed: diff, generated files, line numbers, validation, publication. You write what requires understanding the code: the reading plan, the answers, the verification of findings, the rewording. The server **refuses** whatever is incomplete and says what to fix: follow its messages to the letter, they take precedence over your intuition.
 
-**Langue** : tout ce que tu écris pour l'utilisateur est dans sa langue, celle qu'il emploie dans la session, quelle que soit la langue du code, de la PR ou de ce fichier. Seuls restent tels quels les identifiants de code et les labels Conventional Comments.
+This is a review: you do not fix the code and you post nothing to GitHub, the page publishes when the user clicks.
 
-`SRV` désigne `node <dossier de ce skill>/server.mjs`. Il lui faut `node` 20.11 ou plus, `git` et `gh` connecté. Les commandes se lancent depuis un clone du dépôt de la PR, dont `origin` pointe sur GitHub.
+`SRV` stands for `node <this skill's folder>/server.mjs`. It needs `node` 20.11 or later, `git`, and `gh` logged in. Commands run from a clone of the PR's repository, whose `origin` points to GitHub.
 
-## Les étapes
+## The steps
 
-1. `SRV prepare [numéro ou URL]` (sans argument : la PR de la branche courante). La sortie JSON donne `dir`, `mergeBase`, `headSha`, les fichiers et `resume`.
-2. Lis le diff, puis écris `<dir>/plan.json` (section suivante).
-3. `SRV check <dir>`. Tant qu'il affiche « Plan refusé », corrige chaque ligne signalée et relance-le.
-4. `SRV start <dir>`. Il lance le serveur à part, ouvre la page et écrit `URL http://127.0.0.1:…/#…` : donne ce lien entier à l'utilisateur, la partie après `#` est la clé sans laquelle la page est refusée.
-5. `SRV wait <dir>`. La commande bloque jusqu'à ce que la page envoie quelque chose, puis affiche les évènements en JSON et une ligne `#` par chose à faire, avec la commande exacte. Fais-les toutes, puis relance `wait` aussitôt : sans écoute pendant 30 minutes, le serveur s'arrête.
+1. `SRV prepare [number or URL]` (no argument: the PR of the current branch). The JSON output gives `dir`, `mergeBase`, `headSha`, the files and `resume`.
+2. Read the diff, then write `<dir>/plan.json` (next section).
+3. `SRV check <dir>`. As long as it prints "Plan refused", fix every line it reports and run it again.
+4. `SRV start <dir>`. It starts the server on its own, opens the page and prints `URL http://127.0.0.1:…/#…`: give the user this whole link, the part after `#` is the key without which the page is refused.
+5. `SRV wait <dir>`. The command blocks until the page sends something, then prints the events as JSON and one `#` line per thing to do, with the exact command. Do them all, then run `wait` again right away: with no listener for 30 minutes, the server stops.
 
-Comment lancer `wait` dépend de ton outil. S'il sait exécuter une commande en arrière-plan et te prévenir quand elle finit, lance-la ainsi : tu restes disponible pour l'utilisateur. Sinon lance `SRV wait <dir> --timeout 300` au premier plan et relance-la tant qu'elle répond `[]`.
+How to run `wait` depends on your tool. If it can run a command in the background and notify you when it ends, run it that way: you stay available for the user. Otherwise run `SRV wait <dir> --timeout 300` in the foreground and run it again as long as it answers `[]`.
 
-Mise à jour : si le champ `update` de `prepare` annonce une mise à jour, dis-le à l'utilisateur en une phrase et continue. Ne lance `SRV update` que s'il le demande ; relis ensuite ce fichier.
+Update: if the `update` field of `prepare` announces an update, tell the user in one sentence and carry on. Only run `SRV update` if they ask; then reread this file.
 
-Reprise : si `resume.planExists` est vrai et `planStale` faux, garde le plan et passe à l'étape 3. Si `planStale` est vrai, mets-le à jour pour les fichiers de `changedSinceLastPass`. Ne touche jamais à `state.json`.
+Resuming: if `resume.planExists` is true and `planStale` false, keep the plan and go to step 3. If `planStale` is true, update it for the files in `changedSinceLastPass`. Never touch `state.json`.
 
-## Le plan
+## The plan
 
-Lis le diff avec `git diff <mergeBase> <headSha> -- <chemins>`. Les fichiers marqués `"generated": true` par `prepare` ne se lisent pas et ne vont pas dans le plan : le serveur les range seul.
+Read the diff with `git diff <mergeBase> <headSha> -- <paths>`. Files marked `"generated": true` by `prepare` are not to be read and do not go in the plan: the server files them on its own.
 
 ```json
 {
-  "summary": "Ce que fait la PR, en deux ou trois phrases : le problème, ce qui change pour l'utilisateur ou le système.",
+  "summary": "What the PR does, in two or three sentences: the problem, what changes for the user or the system.",
   "groups": [
     {
-      "id": "solde",
-      "title": "Payer quand le solde ne suffit pas",
-      "intro": "Ce que le groupe accomplit et pourquoi.\n\nPar quel fichier commencer, et le lien avec les autres groupes.",
-      "useCase": "Léa commande pour 12 € avec 5 € de solde. Avant : le bouton tournait sans fin. Après : l'app ouvre le paiement des 7 € manquants, puis valide la commande.",
+      "id": "balance",
+      "title": "Paying when the balance is not enough",
+      "intro": "What the group achieves and why.\n\nWhich file to start with, and how it relates to the other groups.",
+      "useCase": "Lea orders for €12 with a €5 balance. Before: the button spun forever. After: the app opens the payment of the missing €7, then confirms the order.",
       "diagrams": [
-        { "title": "Avant", "actors": ["Léa", "App", "API"], "steps": [
-          { "from": "Léa", "to": "App", "label": "Commander (12 €)" },
+        { "title": "Before", "actors": ["Lea", "App", "API"], "steps": [
+          { "from": "Lea", "to": "App", "label": "Order (€12)" },
           { "from": "App", "to": "API", "label": "create-order" },
-          { "from": "API", "to": "App", "label": "solde insuffisant", "fail": true },
-          { "from": "App", "label": "chargement sans fin", "fail": true } ] },
-        { "title": "Après", "actors": ["Léa", "App", "API"], "steps": [
-          { "from": "API", "to": "App", "label": "solde insuffisant" },
-          { "from": "App", "to": "Léa", "label": "payer les 7 € manquants", "ok": true } ] }
+          { "from": "API", "to": "App", "label": "insufficient balance", "fail": true },
+          { "from": "App", "label": "loads forever", "fail": true } ] },
+        { "title": "After", "actors": ["Lea", "App", "API"], "steps": [
+          { "from": "API", "to": "App", "label": "insufficient balance" },
+          { "from": "App", "to": "Lea", "label": "pay the missing €7", "ok": true } ] }
       ],
-      "files": [{ "path": "src/orders/create.ts", "note": "Son rôle dans le changement, en une phrase." }]
+      "files": [{ "path": "src/orders/create.ts", "note": "Its role in the change, in one sentence." }]
     }
   ],
   "explains": [
     {
       "path": "src/orders/cancel.ts",
       "match": "const order = await orders.findForUpdate(id)",
-      "body": "`FOR UPDATE` verrouille la ligne jusqu'à la fin de la transaction : une autre écriture sur la même commande attend ici.",
-      "useCase": "Léa annule pendant que le livreur valide la remise : la validation attend l'annulation, relit la commande annulée et s'arrête."
+      "body": "`FOR UPDATE` locks the row until the end of the transaction: another write on the same order waits here.",
+      "useCase": "Lea cancels while the courier confirms the handover: the confirmation waits for the cancellation, rereads the cancelled order and stops."
     }
   ]
 }
 ```
 
-Ce que `check` impose (il le vérifie, tu n'as pas à le retenir) : chaque fichier non généré dans un groupe et un seul ; `title`, `intro`, `useCase` et au moins un schéma par groupe ; 2 à 4 acteurs, 1 à 8 étapes, labels de 30 caractères au plus ; `body`, `useCase` et une ligne trouvée pour chaque explication.
+What `check` enforces (it verifies it, you do not have to remember it): every non-generated file in one group and only one; `title`, `intro`, `useCase` and at least one diagram per group; 2 to 4 actors, 1 to 8 steps, labels of 30 characters at most; `body`, `useCase` and a line found for every explanation.
 
-Ce qu'il ne peut pas vérifier, et qui fait la qualité du plan :
+What it cannot verify, and what makes the quality of the plan:
 
-- **Groupes.** Un groupe est une unité de sens (une règle, un parcours, un correctif), pas un dossier. Ordre de lecture : ce qui explique le reste d'abord, chaque test avec le code qu'il prouve.
-- **Intro.** Quoi, pourquoi, par où commencer. La note d'un fichier tient en une phrase.
-- **Cas d'usage.** Une situation concrète : qui fait quoi, avec quelles valeurs, ce qui se passait avant la PR, ce qui se passe après. N'affirme sur l'« avant » que ce que le diff montre.
-- **Schémas.** Ils rejouent le cas d'usage. Le plus parlant : un « Avant » et un « Après » avec les mêmes acteurs (une personne, l'app, l'API, la base, un service tiers). Une étape va de `from` à `to` ; sans `to`, c'est ce que l'acteur fait seul. `fail: true` marque l'étape où ça casse, `ok: true` celle qui répare.
-- **Explications.** Elles aident à comprendre le code et ne partent jamais sur GitHub. Poses-en là où un lecteur qui ne connaît pas ce code buterait : un mécanisme (verrou, transaction, concurrence, cache), une règle métier implicite, un appel dont l'effet ne se lit pas sur place, le pourquoi d'un choix. Rien sur ce qui se lit tout seul. Ajoute `diagrams` quand elle décrit un échange ou un ordre d'opérations.
-- **Ancre.** `match` est le texte exact d'une ligne du diff, copié sans l'indentation ni le `+`. Le serveur en tire le numéro : ne compte jamais les lignes toi-même. Pour une ligne supprimée, ajoute `"side": "LEFT"`. Si le texte revient plusieurs fois, allonge-le.
-- **Pas de jugement.** Le plan explique. Les défauts que tu remarques attendent la review de code, que l'utilisateur lance ou non depuis l'accueil.
+- **Groups.** A group is a unit of meaning (a rule, a user flow, a fix), not a folder. Reading order: what explains the rest first, each test with the code it proves.
+- **Intro.** What, why, where to start. A file's note fits in one sentence.
+- **Use case.** A concrete situation: who does what, with which values, what happened before the PR, what happens after. About the "before", only state what the diff shows.
+- **Diagrams.** They replay the use case. The most telling: a "Before" and an "After" with the same actors (a person, the app, the API, the database, a third-party service). A step goes from `from` to `to`; without `to`, it is what the actor does alone. `fail: true` marks the step where it breaks, `ok: true` the one that repairs.
+- **Explanations.** They help understand the code and never go to GitHub. Put one where a reader who does not know this code would stumble: a mechanism (lock, transaction, concurrency, cache), an implicit business rule, a call whose effect cannot be read on the spot, the reason for a choice. Nothing on what reads by itself. Add `diagrams` when it describes an exchange or an order of operations.
+- **Anchor.** `match` is the exact text of a diff line, copied without the indentation or the `+`. The server derives the number from it: never count lines yourself. For a deleted line, add `"side": "LEFT"`. If the text appears several times, make it longer.
+- **No judgement.** The plan explains. The defects you notice wait for the code review, which the user runs or not from the home screen.
 
-Le texte accepte `code`, `**gras**`, les blocs de code et les paragraphes. Pas de titres, de listes ni de liens.
+Text accepts `code`, `**bold**`, code blocks and paragraphs. No headings, lists or links.
 
-## Les évènements
+## The events
 
-`wait` rappelle la commande de chacun. Ce qui suit dit comment bien le faire.
+`wait` recalls the command for each one. What follows says how to do it well.
 
 ### `question`
 
-Réponds à partir du code (`anchor` et `excerpt` disent où), pas de mémoire. Quand `excerpt` commence par « Constat de la review de code » ou par « Explication « Pour comprendre » », la question porte sur ce constat ou sur cette explication : relis le code visé avant de répondre, et dis-le si la question les remet en cause. Court et direct, avec un cas d'usage concret quand la question porte sur le fonctionnement du code. Si l'évènement porte `history`, c'est la suite d'une discussion : `text` est la nouvelle question, `history` les échanges précédents ; réponds dans leur continuité, sans les répéter.
+Answer from the code (`anchor` and `excerpt` say where), not from memory. When `excerpt` quotes a code review finding or a "To understand" explanation, the question is about that finding or that explanation: reread the code it points at before answering, and say so if the question calls them into doubt. Short and direct, with a concrete use case when the question is about how the code works. If the event carries `history`, it is a follow-up in a discussion: `text` is the new question, `history` the previous exchanges; answer in their continuity, without repeating them.
 
-### `review` : la review de code
+### `review`: The code review
 
-1. **Reviewer.** L'évènement porte `command`, `model` et `effort`, choisis par l'utilisateur : ne les remplace jamais par les tiens. Fais passer la PR `pr` en review par `command` (un skill, une commande ou un prompt enregistré, selon ton outil), exécutée avec ce `model` et cet `effort` : en général un sous-agent réglé ainsi. La commande ne doit rien poster ni corriger : pour le `code-review` de Claude Code, passe `effort` comme niveau, sans `--comment` ni `--fix`. Récupère la liste des constats.
-2. **Si ça ne peut pas se faire** (la commande n'existe pas ici, ton outil ne sait pas régler le modèle ou l'effort, l'exécution échoue) : ne remplace rien par autre chose. Envoie `{ "error": "ce qui a manqué, en une phrase" }` avec `SRV findings <dir>` ; l'accueil l'affiche et l'utilisateur choisit autrement.
-3. **Challenger.** Un constat est une hypothèse. Pour chacun, lis le code existant, pas seulement le diff : les appelants, la fonction mise en cause, les tests, la règle du projet invoquée. Cherche ce qui le contredirait : une garde plus haut, un cas déjà couvert, une convention du dépôt, un test qui prouve le contraire. Dans le doute, reproduis (un test, une commande) plutôt que de deviner. Verdict : `justified` s'il tient, `unjustified` sinon ; si tu ne peux pas trancher, `justified`, et `proof` dit ce qui reste incertain.
-4. **Envoyer** tous les constats, écartés compris, avec `SRV findings <dir>` :
+1. **Review.** The event carries `command`, `model` and `effort`, chosen by the user: never replace them with your own. Have PR `pr` reviewed by `command` (a skill, a command or a saved prompt, depending on your tool), run with this `model` and this `effort`: usually a subagent set up that way. The command must not post or fix anything: for Claude Code's `code-review`, pass `effort` as the level, without `--comment` or `--fix`. Collect the list of findings.
+2. **If it cannot be done** (the command does not exist here, your tool cannot set the model or the effort, the run fails): do not replace anything with something else. Send `{ "error": "what was missing, in one sentence" }` with `SRV findings <dir>`; the home screen shows it and the user chooses otherwise.
+3. **Challenge.** A finding is a hypothesis. For each one, read the existing code, not only the diff: the callers, the function in question, the tests, the project rule invoked. Look for what would contradict it: a guard higher up, a case already covered, a repository convention, a test that proves the opposite. When in doubt, reproduce (a test, a command) rather than guess. Verdict: `justified` if it holds, `unjustified` otherwise; if you cannot decide, `justified`, and `proof` says what remains uncertain.
+4. **Send** all the findings, dismissed ones included, with `SRV findings <dir>`:
 
 ```json
 {
   "findings": [
-    { "path": "src/orders/create.ts", "match": "void orders.save(order)", "verdict": "justified", "body": "L'erreur de `save` est ignorée : une commande peut être annoncée alors qu'elle n'est pas enregistrée.", "proof": "`save` rejette bien en cas d'échec (`orders.repository.ts:88`) et aucun appelant ne l'attend. Les autres handlers du dossier font `await`." },
-    { "path": "src/orders/stats.ts", "match": "const avg = total / count", "verdict": "unjustified", "body": "Division par zéro possible si `count` vaut 0.", "proof": "`validate()` refuse `count < 1` avant l'appel (`stats.schema.ts:21`), prouvé par le test « refuse un compte nul »." }
+    { "path": "src/orders/create.ts", "match": "void orders.save(order)", "verdict": "justified", "body": "The error from `save` is ignored: an order can be announced while it is not saved.", "proof": "`save` does reject on failure (`orders.repository.ts:88`) and no caller awaits it. The other handlers in the folder use `await`." },
+    { "path": "src/orders/stats.ts", "match": "const avg = total / count", "verdict": "unjustified", "body": "Possible division by zero if `count` is 0.", "proof": "`validate()` refuses `count < 1` before the call (`stats.schema.ts:21`), proven by the test \"refuses a zero count\"." }
   ]
 }
 ```
 
-`body` dit le défaut et sa conséquence concrète. `proof` dit ce que tu as lu pour trancher, avec fichiers et lignes : c'est ce qui permet à l'utilisateur de te croire. `match` suit la règle des explications ; un constat sur un fichier hors de la PR se rattache à la ligne de la PR qui le provoque. Une relance ne remplace rien : l'évènement porte alors `known`, les constats déjà dans la page. N'envoie que ceux qui disent autre chose ; le serveur écarte de lui-même un constat posé sur une ligne qui en porte déjà un, et sa réponse compte `added` et `duplicates`. Une review sans constat nouveau s'envoie avec un tableau vide. Si le serveur répond « Refusé », corrige les lignes citées et renvoie le tout.
+`body` states the defect and its concrete consequence. `proof` states what you read to decide, with files and lines: it is what lets the user believe you. `match` follows the rule for explanations; a finding about a file outside the PR is attached to the PR line that causes it. A rerun replaces nothing: the event then carries `known`, the findings already in the page. Send only those that say something else; the server itself discards a finding placed on a line that already has one, and its answer counts `added` and `duplicates`. A review with no new finding is sent with an empty array. If the server answers "Refused", fix the lines it quotes and resend everything.
 
-### `finish` : le brouillon
+### `finish`: The draft
 
-`items` porte les remarques de l'utilisateur (`source: "remark"`, notées en vrac) et les constats qu'il a gardés (`source: "finding"`). `instructions`, s'il n'est pas vide, porte les consignes de l'utilisateur pour ce brouillon (langue, ton, sévérité, regroupements) : elles priment sur les règles de rédaction ci-dessous, mais pas sur le format ni sur la liste des `id`. Envoie avec `SRV draft <dir>` un `body` reformulé pour chaque `id`, sans en ajouter ni en retirer :
+`items` carries the user's remarks (`source: "remark"`, jotted down as they come) and the findings they kept (`source: "finding"`). `instructions`, if not empty, carries the user's guidance for this draft (language, tone, severity, groupings): it takes precedence over the writing rules below, but not over the format or the list of `id`s. Send with `SRV draft <dir>` a reworded `body` for each `id`, without adding or removing any:
 
 ```json
-{ "verdict": "COMMENT", "verdictReason": "Rien de bloquant, trois points à reprendre.", "body": "Message d'ensemble de la review, deux ou trois phrases.", "items": [{ "id": "a1b2c3d4", "body": "issue (blocking): l'erreur de `save` est ignorée.\n\nLa commande est annoncée sans être enregistrée." }] }
+{ "verdict": "COMMENT", "verdictReason": "Nothing blocking, three points to rework.", "body": "Overall message of the review, two or three sentences.", "items": [{ "id": "a1b2c3d4", "body": "issue (blocking): the error from `save` is ignored.\n\nThe order is announced without being saved." }] }
 ```
 
-Chaque `body` suit les Conventional Comments, et le serveur le vérifie : `label: sujet` ou `label (décoration): sujet`, puis une ligne vide et l'explication si elle est utile.
+Each `body` follows Conventional Comments, and the server checks it: `label: subject` or `label (decoration): subject`, then a blank line and the explanation if it is useful.
 
-- Labels : `praise`, `nitpick`, `suggestion`, `issue`, `todo`, `question`, `thought`, `chore`, `note`. Décorations : `blocking`, `non-blocking`, `if-minor`.
-- Garde le sens et le ton de la note d'origine. Écris dans la langue de l'utilisateur, sauf s'il a noté ses remarques dans une autre ou demande celle de l'équipe. Si une note est ambiguë, relis `excerpt` et le code plutôt que d'inventer.
+- Labels: `praise`, `nitpick`, `suggestion`, `issue`, `todo`, `question`, `thought`, `chore`, `note`. Decorations: `blocking`, `non-blocking`, `if-minor`.
+- Keep the meaning and the tone of the original note. Write in the user's language, unless they wrote their remarks in another one or ask for the team's. If a note is ambiguous, reread `excerpt` and the code rather than invent.
 
-`verdict` est celui que tu suggères, `verdictReason` dit pourquoi en une phrase ; la page le présélectionne et l'utilisateur peut en changer. `REQUEST_CHANGES` si au moins un commentaire est `blocking`, `APPROVE` s'il n'y a aucun défaut à reprendre (seulement `praise`, `note`, `nitpick`, `thought`), `COMMENT` sinon. Les `instructions` de l'utilisateur priment si elles disent le verdict voulu.
+`verdict` is the one you suggest, `verdictReason` says why in one sentence; the page preselects it and the user can change it. `REQUEST_CHANGES` if at least one comment is `blocking`, `APPROVE` if there is no defect to rework (only `praise`, `note`, `nitpick`, `thought`), `COMMENT` otherwise. The user's `instructions` take precedence if they state the verdict wanted.
 
-L'utilisateur relit, corrige, garde ou change le verdict et publie depuis la page.
+The user rereads, corrects, keeps or changes the verdict and publishes from the page.
 
-### `published` et `server-stopped`
+### `published` and `server-stopped`
 
-`published` : donne l'URL de la review à l'utilisateur. La page se ferme et le serveur s'arrête d'eux-mêmes : ne relance ni `wait` ni `stop`. `server-stopped` : dis-le lui ; relancer `start` reprend où il en était.
+`published`: give the review's URL to the user. The page closes and the server stops on their own: run neither `wait` nor `stop` again. `server-stopped`: tell them; running `start` again resumes where they left off.
 
-## Ce que l'accueil propose pour la review de code
+## What the home screen offers for the code review
 
-Commandes, modèles et niveaux d'effort viennent d'un fichier que le serveur lit, dans cet ordre : `.pr-review.json` à la racine du dépôt (partagé par l'équipe), sinon `~/.config/pr-review/config.json` (propre à la personne), sinon les valeurs de Claude Code (`code-review` et `security-review` ; `fable`, `opus`, `sonnet`, `haiku` ; `low` à `max`).
+Commands, models and effort levels come from a file the server reads, in this order: `.pr-review.json` at the repository root (shared by the team), otherwise `~/.config/pr-review/config.json` (the person's own), otherwise Claude Code's values (`code-review` and `security-review`; `fable`, `opus`, `sonnet`, `haiku`; `low` to `max`).
 
 ```json
 {
-  "commands": [{ "id": "nom-exact-de-la-commande", "hint": "ce qu'elle cherche" }],
-  "models": ["nom-du-modèle"],
+  "commands": [{ "id": "exact-command-name", "hint": "what it looks for" }],
+  "models": ["model-name"],
   "efforts": ["low", "high"]
 }
 ```
 
-Chaque clé est facultative. Tant qu'aucun des deux fichiers n'existe, l'accueil fait choisir ces réglages à l'utilisateur et enregistre le fichier lui-même ; un lien les rouvre ensuite. Tu n'as donc rien à faire : ne devine pas ces listes, ne crée ni ne modifie le fichier de toi-même.
+Every key is optional. As long as neither file exists, the home screen has the user pick these settings and saves the file itself; a link reopens them afterwards. So you have nothing to do: do not guess these lists, do not create or modify the file yourself.

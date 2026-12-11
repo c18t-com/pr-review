@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// pr-review : prépare, sert et publie une review interactive de PR. Aucune dépendance.
+// pr-review: prepares, serves and publishes an interactive PR review. No dependencies.
 import http from 'node:http'
 import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
@@ -11,8 +11,8 @@ import { parseRows } from './ui/diff.js'
 
 const UI_DIR = path.join(import.meta.dirname, 'ui')
 const ROOT = path.join(process.env.XDG_STATE_HOME || path.join(os.homedir(), '.local/state'), 'pr-review')
-const BUSY_MS = 10 * 60e3 // sans écoute depuis moins longtemps : la session traite un évènement
-const IDLE_EXIT_MS = 30 * 60e3 // sans session depuis plus longtemps : le serveur s'arrête
+const BUSY_MS = 10 * 60e3 // no listener for less than this: the session is handling an event
+const IDLE_EXIT_MS = 30 * 60e3 // no session for longer than this: the server exits
 
 const sha = (text) => crypto.createHash('sha1').update(text).digest('hex').slice(0, 12)
 const run = (cmd, args, opts = {}) =>
@@ -36,7 +36,7 @@ const fail = (message) => {
   process.exit(1)
 }
 
-// Découpe la sortie de `git diff` en fichiers. Les hunks sont lus par la page.
+// Splits `git diff` output into files. The page reads the hunks.
 export function splitPatch(text) {
   const files = []
   for (const chunk of text.split(/^(?=diff --git )/m)) {
@@ -45,7 +45,7 @@ export function splitPatch(text) {
     const head = cut < 0 ? chunk : chunk.slice(0, cut)
     const grab = (re) => head.match(re)?.[1].replace(/\t$/, '')
     const rest = chunk.slice(11, chunk.indexOf('\n'))
-    const same = rest.slice(2, 2 + (rest.length - 5) / 2) // « a/X b/X » quand ni ---/+++ ni rename
+    const same = rest.slice(2, 2 + (rest.length - 5) / 2) // "a/X b/X" when there is neither ---/+++ nor rename
     const newPath = grab(/^\+\+\+ b\/(.*)$/m) ?? grab(/^rename to (.*)$/m)
     const oldPath = grab(/^--- a\/(.*)$/m) ?? grab(/^rename from (.*)$/m)
     const status = /^new file mode/m.test(head)
@@ -83,7 +83,7 @@ const gql = (query, variables) => {
   } catch (err) {
     let detail = err.stderr || err.message
     try {
-      detail = JSON.parse(err.stdout).errors.map((item) => item.message).join(' ; ')
+      detail = JSON.parse(err.stdout).errors.map((item) => item.message).join('; ')
     } catch {}
     throw new Error(String(detail).trim())
   }
@@ -96,7 +96,7 @@ function prepare(arg) {
   const [, owner, name] = pr.url.match(/github\.com\/([^/]+)\/([^/]+)\/pull\//)
   const here = run('gh', ['repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner'], { cwd }).trim()
   if (here.toLowerCase() !== `${owner}/${name}`.toLowerCase())
-    fail(`Cette PR est dans ${owner}/${name} : lance la commande depuis un clone de ce dépôt (ici : ${here}).`)
+    fail(`This PR is in ${owner}/${name}: run the command from a clone of that repository (here: ${here}).`)
 
   const ref = `refs/pr-review/${pr.number}`
   git(cwd, 'fetch', '--quiet', 'origin', `+refs/pull/${pr.number}/head:${ref}/head`, `+refs/heads/${pr.baseRefName}:${ref}/base`)
@@ -140,7 +140,7 @@ function prepare(arg) {
         },
         files: meta.files.map(({ hash, ...file }) => file),
         update: updateStatus(),
-        next: `Écris ${path.join(dir, 'plan.json')} (les fichiers "generated" n'y vont pas), puis : check ${dir}`,
+        next: `Write ${path.join(dir, 'plan.json')} ("generated" files do not go in it), then: check ${dir}`,
       },
       null,
       1,
@@ -148,15 +148,15 @@ function prepare(arg) {
   )
 }
 
-// Fichiers produits par un outil : rangés d'office dans un groupe replié, le plan n'en décide pas.
+// Tool-produced files: always put in a collapsed group, the plan has no say.
 const GENERATED_NAME = /(^|\/)(go\.sum|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|Cargo\.lock|composer\.lock|Gemfile\.lock|poetry\.lock|uv\.lock)$|_templ\.go$|\.pb\.go$|\.gen\.[a-z]+$|_gen\.go$|\.min\.(js|css)$|\.snap$/
 const GENERATED_MARK = 'Code generated .* DO NOT EDIT|@generated'
 function markGenerated(meta) {
   let marked = ''
   try {
     marked = git(meta.repoDir, 'grep', '-l', '-E', GENERATED_MARK, meta.headSha, '--', ...meta.files.filter((file) => file.status !== 'deleted').map((file) => file.path))
-  } catch {} // git grep sort en erreur quand rien ne correspond
-  // La marque ne compte que dans l'en-tête : citée plus bas, elle ne doit pas suffire à replier un fichier écrit à la main
+  } catch {} // git grep exits with an error when nothing matches
+  // The marker only counts in the header: quoted further down, it must not be enough to collapse a hand-written file
   const header = new RegExp(GENERATED_MARK)
   const byMark = new Set(
     marked
@@ -168,7 +168,7 @@ function markGenerated(meta) {
   for (const file of meta.files) if (GENERATED_NAME.test(file.path) || byMark.has(file.path)) file.generated = true
 }
 
-// Ligne du diff désignée par son texte (`match`), et à défaut par son numéro : un numéro se compte mal, un texte se vérifie.
+// A diff line is designated by its text (`match`), or failing that by its number: a number is easy to miscount, a text can be checked.
 export function resolveAnchor(patch, item) {
   const left = item.side === 'LEFT'
   const rows = parseRows(patch, 'added').filter((row) => (left ? row.t === '-' : row.t === '+' || row.t === ' '))
@@ -194,20 +194,20 @@ export function loadPlan(plan, files, patches = new Map()) {
     for (const diagram of owner.diagrams ?? []) {
       const actors = diagram.actors ?? []
       const steps = diagram.steps ?? []
-      if (actors.length < 2 || actors.length > 4) errors.push(`${where} : un schéma a ${actors.length} acteur(s), il en faut 2 à 4`)
-      if (steps.length < 1 || steps.length > 8) errors.push(`${where} : un schéma a ${steps.length} étape(s), il en faut 1 à 8`)
+      if (actors.length < 2 || actors.length > 4) errors.push(`${where}: a diagram has ${actors.length} actor(s), it needs 2 to 4`)
+      if (steps.length < 1 || steps.length > 8) errors.push(`${where}: a diagram has ${steps.length} step(s), it needs 1 to 8`)
       for (const step of steps) {
-        if (!text(step.label)) errors.push(`${where} : une étape de schéma n'a pas de label`)
-        else if (step.label.length > LABEL_MAX) errors.push(`${where} : label de ${step.label.length} caractères, ${LABEL_MAX} au plus (« ${step.label} »)`)
-        for (const actor of [step.from, step.to]) if (actor != null && !actors.includes(actor)) errors.push(`${where} : acteur « ${actor} » absent de actors`)
-        if (step.from == null) errors.push(`${where} : étape « ${step.label} » sans from`)
+        if (!text(step.label)) errors.push(`${where}: a diagram step has no label`)
+        else if (step.label.length > LABEL_MAX) errors.push(`${where}: label is ${step.label.length} characters, ${LABEL_MAX} at most ("${step.label}")`)
+        for (const actor of [step.from, step.to]) if (actor != null && !actors.includes(actor)) errors.push(`${where}: actor "${actor}" is missing from actors`)
+        if (step.from == null) errors.push(`${where}: step "${step.label}" has no from`)
       }
     }
   }
   const groups = (plan.groups ?? []).map((group, index) => {
-    const where = `groupe ${index + 1} (${text(group.title) || 'sans titre'})`
-    for (const field of ['title', 'intro', 'useCase']) if (!text(group[field])) errors.push(`${where} : ${field} manquant`)
-    if (!group.diagrams?.length) errors.push(`${where} : diagrams manquant, il faut au moins un schéma pour le cas d'usage`)
+    const where = `group ${index + 1} (${text(group.title) || 'untitled'})`
+    for (const field of ['title', 'intro', 'useCase']) if (!text(group[field])) errors.push(`${where}: ${field} missing`)
+    if (!group.diagrams?.length) errors.push(`${where}: diagrams missing, the use case needs at least one diagram`)
     checkDiagrams(group, where)
     return {
       id: text(group.id) || `g${index}`,
@@ -219,43 +219,43 @@ export function loadPlan(plan, files, patches = new Map()) {
       files: (group.files ?? [])
         .map((file) => (typeof file === 'string' ? { path: file } : file))
         .filter((file) => {
-          if (!byPath.has(file.path)) return errors.push(`${where} : « ${file.path} » n'est pas dans la PR`) && false
-          if (seen.has(file.path)) return errors.push(`${where} : « ${file.path} » est déjà dans un autre groupe`) && false
+          if (!byPath.has(file.path)) return errors.push(`${where}: "${file.path}" is not in the PR`) && false
+          if (seen.has(file.path)) return errors.push(`${where}: "${file.path}" is already in another group`) && false
           seen.add(file.path)
-          if (byPath.get(file.path).generated) return warnings.push(`« ${file.path} » est généré : rangé d'office dans « Fichiers générés »`) && false
+          if (byPath.get(file.path).generated) return warnings.push(`"${file.path}" is generated: put in "Generated files" automatically`) && false
           return true
         }),
     }
   })
-  if (!groups.length) errors.push('groups est vide')
+  if (!groups.length) errors.push('groups is empty')
   const generated = files.filter((file) => file.generated)
   const missing = files.filter((file) => !file.generated && !seen.has(file.path))
-  if (missing.length) errors.push(`fichiers sans groupe : ${missing.map((file) => file.path).join(', ')}`)
+  if (missing.length) errors.push(`files without a group: ${missing.map((file) => file.path).join(', ')}`)
   if (generated.length)
-    groups.push({ id: 'generes', title: 'Fichiers générés', intro: 'Fichiers produits par un outil, repérés automatiquement. Rien à relire ligne à ligne.', useCase: '', diagrams: [], collapsed: true, files: generated.map((file) => ({ path: file.path })) })
-  if (plan.findings?.length) errors.push('findings n\'a pas sa place dans le plan : les constats viennent de la review de code')
+    groups.push({ id: 'generated', title: 'Generated files', intro: 'Tool-produced files, detected automatically. Nothing to review line by line.', useCase: '', diagrams: [], collapsed: true, files: generated.map((file) => ({ path: file.path })) })
+  if (plan.findings?.length) errors.push('findings does not belong in the plan: findings come from the code review')
   const explains = (plan.explains ?? []).flatMap((item, index) => {
-    const where = `explication ${index + 1} (${item.path ?? 'sans path'})`
-    if (!byPath.has(item.path)) return errors.push(`${where} : fichier hors de la PR`) && []
-    for (const field of ['body', 'useCase']) if (!text(item[field])) errors.push(`${where} : ${field} manquant`)
+    const where = `explanation ${index + 1} (${item.path ?? 'no path'})`
+    if (!byPath.has(item.path)) return errors.push(`${where}: file is not in the PR`) && []
+    for (const field of ['body', 'useCase']) if (!text(item[field])) errors.push(`${where}: ${field} missing`)
     checkDiagrams(item, where)
     const anchor = resolveAnchor(patches.get(item.path) ?? '', item)
-    if (!anchor) return errors.push(`${where} : ${item.match ? `match « ${item.match} » introuvable dans le diff` : 'match manquant (le texte exact d\'une ligne du diff)'}`) && []
+    if (!anchor) return errors.push(`${where}: ${item.match ? `match "${item.match}" not found in the diff` : 'match missing (the exact text of a diff line)'}`) && []
     return [{ side: 'RIGHT', ...item, ...anchor }]
   })
   const summary = text(plan.summary)
-  if (!summary) errors.push('summary manquant : ce que fait la PR, en deux ou trois phrases')
-  else if (summary.length > SUMMARY_MAX) errors.push(`summary de ${summary.length} caractères, ${SUMMARY_MAX} au plus`)
+  if (!summary) errors.push('summary missing: what the PR does, in two or three sentences')
+  else if (summary.length > SUMMARY_MAX) errors.push(`summary is ${summary.length} characters, ${SUMMARY_MAX} at most`)
   return { summary, groups: groups.filter((group) => group.files.length), explains, errors, warnings }
 }
 
 const COMMENT_FORMAT = /^(praise|nitpick|suggestion|issue|todo|question|thought|chore|note)( \((blocking|non-blocking|if-minor)(, ?(blocking|non-blocking|if-minor))*\))?: \S/
-const refuse = (lines) => Object.assign(new Error(`Refusé, corrige puis renvoie :\n- ${lines.join('\n- ')}`), { code: 400 })
+const refuse = (lines) => Object.assign(new Error(`Refused, fix then resend:\n- ${lines.join('\n- ')}`), { code: 400 })
 
-// Ce que l'accueil propose pour la review de code. Rien n'est deviné : le dépôt, puis la personne, puis
-// les valeurs de Claude Code. Un autre outil ou une autre équipe y met ses commandes et ses modèles.
+// What the home screen offers for the code review. Nothing is guessed: the repository, then the person, then
+// Claude Code's values. Another tool or another team puts its own commands and models there.
 const DEFAULT_OPTIONS = {
-  commands: [{ id: 'code-review', hint: 'bugs' }, { id: 'security-review', hint: 'sécurité' }],
+  commands: [{ id: 'code-review', hint: 'bugs' }, { id: 'security-review', hint: 'security' }],
   models: ['fable', 'opus', 'sonnet', 'haiku'],
   efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
 }
@@ -263,7 +263,7 @@ export const configPaths = (repoDir, home = os.homedir()) => ({
   repo: path.join(repoDir, '.pr-review.json'),
   personal: path.join(process.env.XDG_CONFIG_HOME || path.join(home, '.config'), 'pr-review', 'config.json'),
 })
-// Un id finit dans la consigne donnée à l'agent : rien d'autre qu'un nom, d'où que vienne le fichier
+// An id ends up in the instruction given to the agent: nothing but a name, wherever the file comes from
 const SAFE_ID = /^[A-Za-z0-9_.:\/-]{1,64}$/
 export function reviewOptions(repoDir, home = os.homedir()) {
   const paths = configPaths(repoDir, home)
@@ -274,7 +274,7 @@ export function reviewOptions(repoDir, home = os.homedir()) {
     return kept.length ? kept : DEFAULT_OPTIONS[key]
   }
   return {
-    // Sans fichier, l'accueil fait choisir ces réglages avant la première review de code
+    // Without a file, the home screen has the user pick these settings before the first code review
     source: source ?? null,
     paths,
     commands: list('commands').map((item) => (typeof item === 'string' ? { id: item, hint: '' } : { id: String(item.id), hint: String(item.hint ?? '') })),
@@ -283,13 +283,13 @@ export function reviewOptions(repoDir, home = os.homedir()) {
   }
 }
 
-// Lit meta et plan, et s'arrête sur un plan invalide : mêmes exigences quel que soit le modèle qui l'a écrit.
+// Reads meta and plan, and stops on an invalid plan: same requirements whichever model wrote it.
 function loadReview(dir) {
   const meta = readJson(path.join(dir, 'meta.json'))
   const patches = new Map(fullDiff(meta).map((file) => [file.path, file.patch]))
   const plan = loadPlan(readJson(path.join(dir, 'plan.json')), meta.files, patches)
-  plan.warnings.forEach((line) => console.error(`note : ${line}`))
-  if (plan.errors.length) fail(`Plan refusé, corrige ${path.join(dir, 'plan.json')} :\n- ${plan.errors.join('\n- ')}`)
+  plan.warnings.forEach((line) => console.error(`note: ${line}`))
+  if (plan.errors.length) fail(`Plan refused, fix ${path.join(dir, 'plan.json')}:\n- ${plan.errors.join('\n- ')}`)
   return { meta, plan, patches, options: reviewOptions(meta.repoDir) }
 }
 
@@ -300,7 +300,7 @@ function serve(dir, { open = true } = {}) {
 
   const stateFile = path.join(dir, 'state.json')
   const state = { viewed: {}, items: [], findings: {}, review: { status: 'none', findings: [] }, draft: { status: 'none' }, published: [], outbox: [], ...readJson(stateFile, {}) }
-  // Une review faite sur un autre commit, ou demandée à une session disparue, se relance.
+  // A review done on another commit, or requested from a session that is gone, can be run again.
   const reviewLost = state.review.status === 'pending' && !state.outbox.some((event) => event.type === 'review')
   if (state.review.headSha && state.review.headSha !== meta.headSha) state.review = { status: 'none', findings: [] }
   else if (reviewLost) state.review.status = state.review.findings?.length ? 'done' : 'none'
@@ -309,7 +309,7 @@ function serve(dir, { open = true } = {}) {
   const save = () => writeJson(stateFile, state)
 
   const token = crypto.randomBytes(16).toString('hex')
-  // Clé de la page : stable par PR pour que l'onglet ouvert survive à une relance, lisible par le seul utilisateur
+  // Page key: stable per PR so the open tab survives a restart, readable by the user only
   const keyFile = path.join(dir, 'page.key')
   if (!fs.existsSync(keyFile)) fs.writeFileSync(keyFile, crypto.randomBytes(16).toString('hex'), { mode: 0o600 })
   const pageKey = fs.readFileSync(keyFile, 'utf8').trim()
@@ -369,7 +369,7 @@ function serve(dir, { open = true } = {}) {
 
   function publish() {
     const draft = state.draft
-    if (draft.status !== 'ready') throw new Error('Aucun brouillon prêt.')
+    if (draft.status !== 'ready') throw new Error('No draft ready.')
     const kept = draft.items.filter((item) => !item.drop && item.body.trim())
     const general = kept.filter((item) => item.anchor.type === 'general').map((item) => item.body.trim())
     const body = [draft.body?.trim(), ...general].filter(Boolean).join('\n\n')
@@ -405,10 +405,10 @@ function serve(dir, { open = true } = {}) {
       state.published.push({ url, at: new Date().toISOString() })
       save()
       emit({ type: 'published', url })
-      setTimeout(shutdown, 1500) // la review est partie : le temps de répondre à la page et à la session, puis on s'arrête
+      setTimeout(shutdown, 1500) // the review is sent: time to answer the page and the session, then exit
       return { url }
     } catch (err) {
-      // une review en attente bloquerait la suivante : on la retire avant de rendre l'erreur
+      // a pending review would block the next one: remove it before returning the error
       try {
         gql(`mutation($id:ID!){deletePullRequestReview(input:{pullRequestReviewId:$id}){clientMutationId}}`, { id: reviewId })
       } catch {}
@@ -419,11 +419,11 @@ function serve(dir, { open = true } = {}) {
   const routes = {
     'GET /api/review': () => review(),
     'GET /api/diff': (query) => {
-      if (!patches.has(query.get('path'))) throw Object.assign(new Error('Fichier inconnu.'), { code: 404 })
+      if (!patches.has(query.get('path'))) throw Object.assign(new Error('Unknown file.'), { code: 404 })
       return patches.get(query.get('path'))
     },
     'GET /api/context': (query) => {
-      if (!hashes.has(query.get('path'))) throw Object.assign(new Error('Fichier inconnu.'), { code: 404 })
+      if (!hashes.has(query.get('path'))) throw Object.assign(new Error('Unknown file.'), { code: 404 })
       const lines = headLines(query.get('path'))
       const total = lines.at(-1) === '' ? lines.length - 1 : lines.length
       const start = Math.max(1, +query.get('start') || 1)
@@ -444,12 +444,12 @@ function serve(dir, { open = true } = {}) {
       if (body.deleted) {
         if (index >= 0) state.items.splice(index, 1)
       } else if (index >= 0 && body.followup != null) {
-        // Suite d'une discussion : la session reçoit la nouvelle question avec tous les échanges précédents
+        // Follow-up in a discussion: the session gets the new question with all previous exchanges
         const item = state.items[index]
         const text = String(body.followup).trim()
         const turns = (item.turns ??= [])
-        if (item.kind !== 'question' || !text) throw Object.assign(new Error('Question vide.'), { code: 400 })
-        if (item.answer == null || turns.some((turn) => turn.a == null)) throw Object.assign(new Error('Claude n’a pas encore répondu à la question précédente.'), { code: 409 })
+        if (item.kind !== 'question' || !text) throw Object.assign(new Error('Empty question.'), { code: 400 })
+        if (item.answer == null || turns.some((turn) => turn.a == null)) throw Object.assign(new Error('Claude has not answered the previous question yet.'), { code: 409 })
         const history = [{ question: item.text, answer: item.answer }, ...turns.map((turn) => ({ question: turn.q, answer: turn.a }))]
         turns.push({ q: text })
         emit({ type: 'question', id: item.id, anchor: item.anchor, text, excerpt: item.excerpt, history })
@@ -479,8 +479,8 @@ function serve(dir, { open = true } = {}) {
       const model = options.models.find((name) => name === body.model)
       const effort = options.efforts.find((level) => level === body.effort)
       const command = options.commands.find((item) => item.id === body.command)?.id
-      if (!command || !model || !effort) throw Object.assign(new Error('Commande, modèle et effort requis.'), { code: 400 })
-      // Une relance ajoute aux constats déjà là : la session reçoit ceux qu'on connaît pour ne pas les refaire
+      if (!command || !model || !effort) throw Object.assign(new Error('Command, model and effort required.'), { code: 400 })
+      // A rerun adds to the findings already there: the session gets the known ones so it does not redo them
       const findings = state.review.findings ?? []
       state.review = { status: 'pending', command, model, effort, headSha: state.review.headSha, findings }
       const known = findings.map(({ path: file, line, side, body: text, verdict }) => ({ path: file, line, side, body: text, verdict }))
@@ -497,10 +497,10 @@ function serve(dir, { open = true } = {}) {
         models: clean(body.models),
         efforts: clean(body.efforts),
       }
-      for (const [key, label] of [['commands', 'une commande'], ['models', 'un modèle'], ['efforts', 'un niveau d\'effort']])
-        if (!config[key].length) throw Object.assign(new Error(`Il faut au moins ${label}.`), { code: 400 })
+      for (const [key, label] of [['commands', 'command'], ['models', 'model'], ['efforts', 'effort level']])
+        if (!config[key].length) throw Object.assign(new Error(`At least one ${label} is required.`), { code: 400 })
       const bad = [...config.commands.map((item) => item.id), ...config.models, ...config.efforts].find((id) => !SAFE_ID.test(id))
-      if (bad) throw Object.assign(new Error(`« ${bad} » : un nom ne contient que lettres, chiffres et . _ : / -`), { code: 400 })
+      if (bad) throw Object.assign(new Error(`"${bad}": a name only contains letters, digits and . _ : / -`), { code: 400 })
       const file = options.paths[body.target === 'repo' ? 'repo' : 'personal']
       fs.mkdirSync(path.dirname(file), { recursive: true })
       writeJson(file, config)
@@ -537,7 +537,7 @@ function serve(dir, { open = true } = {}) {
     },
     'POST /session/findings': (query, body) => {
       if (body.error) {
-        // La review n'a pas pu tourner comme demandé : l'utilisateur choisit autrement depuis l'accueil.
+        // The review could not run as requested: the user picks something else from the home screen.
         state.review = { ...state.review, status: state.review.findings?.length ? 'done' : 'none', error: String(body.error) }
         save()
         broadcast('review', state.review)
@@ -545,17 +545,17 @@ function serve(dir, { open = true } = {}) {
       }
       const problems = []
       const findings = (body.findings ?? []).map((item, index) => {
-        const where = `constat ${index + 1} (${item.path ?? 'sans path'})`
-        if (!hashes.has(item.path)) problems.push(`${where} : fichier hors de la PR ; rattache-le à la ligne de la PR qui le provoque`)
-        for (const field of ['body', 'proof']) if (!String(item[field] ?? '').trim()) problems.push(`${where} : ${field} manquant`)
-        if (!['justified', 'unjustified'].includes(item.verdict)) problems.push(`${where} : verdict doit valoir justified ou unjustified`)
+        const where = `finding ${index + 1} (${item.path ?? 'no path'})`
+        if (!hashes.has(item.path)) problems.push(`${where}: file is not in the PR; attach it to the PR line that causes it`)
+        for (const field of ['body', 'proof']) if (!String(item[field] ?? '').trim()) problems.push(`${where}: ${field} missing`)
+        if (!['justified', 'unjustified'].includes(item.verdict)) problems.push(`${where}: verdict must be justified or unjustified`)
         const anchor = resolveAnchor(patches.get(item.path) ?? '', item)
-        if (!anchor && item.verdict === 'justified') problems.push(`${where} : ${item.match ? `match « ${item.match} » introuvable dans le diff` : 'match manquant (le texte exact d\'une ligne du diff)'}`)
+        if (!anchor && item.verdict === 'justified') problems.push(`${where}: ${item.match ? `match "${item.match}" not found in the diff` : 'match missing (the exact text of a diff line)'}`)
         return { side: 'RIGHT', ...item, ...anchor, id: sha(`${item.path}:${item.match ?? item.line}:${item.body}`) }
       })
-      if (!Array.isArray(body.findings)) problems.push('findings doit être un tableau, vide si la review ne trouve rien')
+      if (!Array.isArray(body.findings)) problems.push('findings must be an array, empty if the review finds nothing')
       if (problems.length) throw refuse(problems)
-      // Même fichier, même ligne : c'est le constat déjà connu, on garde l'ancien et la décision prise dessus
+      // Same file, same line: it is the finding already known, keep the old one and the decision made on it
       const spot = (item) => `${item.path}:${item.side}:${item.line ?? item.body}`
       const merged = [...(state.review.findings ?? [])]
       const spots = new Set(merged.map(spot))
@@ -570,20 +570,20 @@ function serve(dir, { open = true } = {}) {
       const bodies = new Map((body.items ?? []).map((item) => [item.id, String(item.body)]))
       const wanted = pending()
       const problems = []
-      if (!String(body.body ?? '').trim()) problems.push('body manquant : le message d\'ensemble de la review')
+      if (!String(body.body ?? '').trim()) problems.push('body missing: the overall message of the review')
       for (const item of wanted) {
-        if (!bodies.has(item.id)) problems.push(`item ${item.id} manquant`)
-        else if (!COMMENT_FORMAT.test(bodies.get(item.id))) problems.push(`item ${item.id} : doit commencer par « label: » ou « label (décoration): » des Conventional Comments`)
+        if (!bodies.has(item.id)) problems.push(`item ${item.id} missing`)
+        else if (!COMMENT_FORMAT.test(bodies.get(item.id))) problems.push(`item ${item.id}: must start with "label:" or "label (decoration):" from Conventional Comments`)
       }
-      for (const id of bodies.keys()) if (!wanted.some((item) => item.id === id)) problems.push(`item ${id} inconnu : n'ajoute aucun commentaire`)
+      for (const id of bodies.keys()) if (!wanted.some((item) => item.id === id)) problems.push(`item ${id} unknown: do not add any comment`)
       const suggested = ['APPROVE', 'REQUEST_CHANGES', 'COMMENT'].find((verdict) => verdict === body.verdict)
       const reason = String(body.verdictReason ?? '').trim()
-      if (!suggested) problems.push('verdict manquant : APPROVE, REQUEST_CHANGES ou COMMENT, celui que tu suggères')
-      if (!reason) problems.push('verdictReason manquant : pourquoi ce verdict, en une phrase')
+      if (!suggested) problems.push('verdict missing: APPROVE, REQUEST_CHANGES or COMMENT, the one you suggest')
+      if (!reason) problems.push('verdictReason missing: why this verdict, in one sentence')
       if (problems.length) throw refuse(problems)
       state.draft = {
         status: 'ready',
-        // Le verdict suggéré est présélectionné ; l'utilisateur garde la main dans la page
+        // The suggested verdict is preselected; the user stays in control in the page
         verdict: suggested,
         suggested: { verdict: suggested, reason },
         body: String(body.body ?? ''),
@@ -606,15 +606,15 @@ function serve(dir, { open = true } = {}) {
       res.writeHead(code, { 'content-type': `${type}; charset=utf-8`, 'cache-control': 'no-store' })
       res.end(typeof payload === 'string' ? payload : JSON.stringify(payload))
     }
-    // Garde locale : pas de rebinding DNS, pas de POST depuis un autre site, session réservée au CLI.
+    // Local guard: no DNS rebinding, no POST from another site, session reserved for the CLI.
     const origin = req.headers.origin
-    if (![`127.0.0.1:${port}`, `localhost:${port}`].includes(req.headers.host)) return send(403, { error: 'Hôte refusé.' })
-    if (origin && origin !== `http://${req.headers.host}`) return send(403, { error: 'Origine refusée.' })
-    if (req.method === 'POST' && !/^application\/json/.test(req.headers['content-type'] ?? '')) return send(415, { error: 'JSON attendu.' })
+    if (![`127.0.0.1:${port}`, `localhost:${port}`].includes(req.headers.host)) return send(403, { error: 'Host refused.' })
+    if (origin && origin !== `http://${req.headers.host}`) return send(403, { error: 'Origin refused.' })
+    if (req.method === 'POST' && !/^application\/json/.test(req.headers['content-type'] ?? '')) return send(415, { error: 'JSON expected.' })
     if (url.pathname.startsWith('/api/') && !sameToken(req.headers['x-page-key'] ?? url.searchParams.get('key'), pageKey))
-      return send(403, { error: 'Clé refusée : ouvre le lien donné par la session.' })
+      return send(403, { error: 'Key refused: open the link given by the session.' })
     if (url.pathname.startsWith('/session/')) {
-      if (!sameToken(req.headers['x-token'], token)) return send(403, { error: 'Jeton refusé.' })
+      if (!sameToken(req.headers['x-token'], token)) return send(403, { error: 'Token refused.' })
       lastSession = Date.now()
     }
 
@@ -636,16 +636,16 @@ function serve(dir, { open = true } = {}) {
       pages.add(res)
       return res.on('close', () => pages.delete(res))
     }
-    const assets = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/diff.js': ['diff.js', 'text/javascript'], '/app.css': ['app.css', 'text/css'], '/hljs.min.js': ['hljs.min.js', 'text/javascript'] }
+    const assets = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/diff.js': ['diff.js', 'text/javascript'], '/i18n.js': ['i18n.js', 'text/javascript'], '/app.css': ['app.css', 'text/css'], '/hljs.min.js': ['hljs.min.js', 'text/javascript'] }
     if (req.method === 'GET' && assets[url.pathname]) return send(200, fs.readFileSync(path.join(UI_DIR, assets[url.pathname][0]), 'utf8'), assets[url.pathname][1])
 
     const route = routes[`${req.method} ${url.pathname}`]
-    if (!route) return send(404, { error: 'Route inconnue.' })
+    if (!route) return send(404, { error: 'Unknown route.' })
     try {
       let raw = ''
       for await (const chunk of req) {
         raw += chunk
-        if (raw.length > 2e6) throw Object.assign(new Error('Corps trop gros.'), { code: 413 })
+        if (raw.length > 2e6) throw Object.assign(new Error('Body too large.'), { code: 413 })
       }
       const result = await route(url.searchParams, raw ? JSON.parse(raw) : {})
       send(200, result, typeof result === 'string' ? 'text/plain' : 'application/json')
@@ -666,7 +666,7 @@ function serve(dir, { open = true } = {}) {
     if (!waiters.length && Date.now() - lastSession > IDLE_EXIT_MS) shutdown()
   }, 30e3).unref()
 
-  // Port stable par PR : l'onglet déjà ouvert retrouve le serveur après une relance.
+  // Stable port per PR: the tab already open finds the server again after a restart.
   const stablePort = 4700 + (parseInt(sha(dir).slice(0, 6), 16) % 200)
   const listening = () => {
     const { port } = server.address()
@@ -680,51 +680,51 @@ function serve(dir, { open = true } = {}) {
   server.listen(stablePort, '127.0.0.1', listening)
 }
 
-// Appels du CLI vers le serveur en cours.
+// CLI calls to the running server.
 function call(dir, method, route, body) {
   const info = readJson(path.join(dir, 'server.json'), null)
-  if (!info) return Promise.reject(new Error('Serveur arrêté : relance `serve`.'))
+  if (!info) return Promise.reject(new Error('Server stopped: run `serve` again.'))
   return new Promise((resolve, reject) => {
     const req = http.request({ host: '127.0.0.1', port: info.port, path: route, method, headers: { 'x-token': info.token, 'content-type': 'application/json' } }, (res) => {
       let text = ''
       res.on('data', (chunk) => (text += chunk))
       res.on('end', () => (res.statusCode === 200 ? resolve(text) : reject(new Error(text))))
-      res.on('close', () => resolve(text)) // serveur coupé en pleine attente
+      res.on('close', () => resolve(text)) // server cut off while waiting
     })
-    req.on('error', () => reject(new Error('Serveur arrêté : relance `serve`.')))
+    req.on('error', () => reject(new Error('Server stopped: run `serve` again.')))
     req.end(body === undefined ? undefined : JSON.stringify(body))
   })
 }
 
 const stdin = () => fs.readFileSync(0, 'utf8')
 
-// Mise à jour du skill : il vit dans un clone git, on compare à son dépôt d'origine
+// Skill update: it lives in a git clone, compared against its origin repository
 const SKILL_DIR = path.dirname(fileURLToPath(import.meta.url))
 function updateStatus() {
   try {
     const local = git(SKILL_DIR, 'rev-parse', 'HEAD').trim()
     const remote = run('git', ['ls-remote', 'origin', 'HEAD'], { cwd: SKILL_DIR, timeout: 5000 }).split('\t')[0]
-    return remote && remote !== local && !git(SKILL_DIR, 'branch', '--contains', remote).trim() ? `Une mise à jour du skill existe. Dis-le à l'utilisateur ; s'il est d'accord : node ${fileURLToPath(import.meta.url)} update` : 'à jour'
+    return remote && remote !== local && !git(SKILL_DIR, 'branch', '--contains', remote).trim() ? `A skill update is available. Tell the user; if they agree: node ${fileURLToPath(import.meta.url)} update` : 'up to date'
   } catch {
-    return 'inconnu' // pas un clone git, ou pas de réseau : la review continue
+    return 'unknown' // not a git clone, or no network: the review goes on
   }
 }
 function update() {
   try {
     git(SKILL_DIR, 'rev-parse', '--git-dir')
   } catch {
-    fail(`${SKILL_DIR} n'est pas un clone git : réinstalle le skill avec git clone pour pouvoir le mettre à jour.`)
+    fail(`${SKILL_DIR} is not a git clone: reinstall the skill with git clone to be able to update it.`)
   }
-  if (git(SKILL_DIR, 'status', '--porcelain').trim()) fail(`${SKILL_DIR} a des modifications locales : committe-les ou annule-les avant de mettre à jour.`)
+  if (git(SKILL_DIR, 'status', '--porcelain').trim()) fail(`${SKILL_DIR} has local changes: commit or discard them before updating.`)
   const before = git(SKILL_DIR, 'rev-parse', '--short', 'HEAD').trim()
   try {
     git(SKILL_DIR, 'pull', '--ff-only')
   } catch (err) {
-    fail(`Mise à jour impossible : ${String(err.stderr || err.message).trim()}`)
+    fail(`Update failed: ${String(err.stderr || err.message).trim()}`)
   }
   const after = git(SKILL_DIR, 'rev-parse', '--short', 'HEAD').trim()
-  if (before === after) return console.log(`Déjà à jour (${after}).`)
-  console.log(`Mis à jour : ${before} → ${after}\n${git(SKILL_DIR, 'log', '--oneline', `${before}..${after}`).trim()}\n# Relis SKILL.md, puis relance start pour une review en cours : elle reprend où elle en était.`)
+  if (before === after) return console.log(`Already up to date (${after}).`)
+  console.log(`Updated: ${before} → ${after}\n${git(SKILL_DIR, 'log', '--oneline', `${before}..${after}`).trim()}\n# Reread SKILL.md, then run start again for a review in progress: it resumes where it left off.`)
 }
 
 async function main([command, ...args]) {
@@ -733,18 +733,18 @@ async function main([command, ...args]) {
   if (command === 'update') return update()
   if (command === 'check') {
     const { plan } = loadReview(dir)
-    return console.log(`Plan valide : ${plan.groups.length} groupes, ${plan.explains.length} explications. Lance : start ${dir}`)
+    return console.log(`Plan valid: ${plan.groups.length} groups, ${plan.explains.length} explanations. Run: start ${dir}`)
   }
   if (command === 'start') {
-    // Lance le serveur détaché et rend la main : aucun besoin d'une « tâche de fond » propre à un outil.
+    // Starts the server detached and returns: no need for a tool-specific "background task".
     await call(dir, 'POST', '/session/stop', {}).then(() => new Promise((done) => setTimeout(done, 300)), () => {})
-    loadReview(dir) // un plan invalide s'arrête ici, avec ses erreurs
+    loadReview(dir) // an invalid plan stops here, with its errors
     const log = fs.openSync(path.join(dir, 'server.log'), 'w')
     spawn(process.execPath, [fileURLToPath(import.meta.url), 'serve', dir, ...args.slice(1)], { cwd: process.cwd(), detached: true, stdio: ['ignore', log, log] }).unref()
     for (let tries = 0; tries < 50 && !fs.existsSync(path.join(dir, 'server.json')); tries++) await new Promise((done) => setTimeout(done, 100))
     const info = readJson(path.join(dir, 'server.json'), null)
-    if (!info) fail(`Le serveur n'a pas démarré, voir ${path.join(dir, 'server.log')}`)
-    return console.log(`URL ${info.url}\n# Donne ce lien à l'utilisateur, puis lance : wait ${dir}`)
+    if (!info) fail(`The server did not start, see ${path.join(dir, 'server.log')}`)
+    return console.log(`URL ${info.url}\n# Give this link to the user, then run: wait ${dir}`)
   }
   if (command === 'serve') {
     await call(dir, 'POST', '/session/stop', {}).then(() => new Promise((done) => setTimeout(done, 300)), () => {})
@@ -755,29 +755,29 @@ async function main([command, ...args]) {
     const quiet = new Promise((done) => seconds && args.includes('--timeout') && setTimeout(() => done('[]'), seconds * 1000).unref())
     const events = await Promise.race([call(dir, 'GET', '/session/wait'), quiet])
     if (events === '[]') {
-      console.log(`[]\n# Rien pour l'instant. Relance : node ${fileURLToPath(import.meta.url)} wait ${dir}${seconds ? ` --timeout ${seconds}` : ''}`)
+      console.log(`[]\n# Nothing yet. Run again: node ${fileURLToPath(import.meta.url)} wait ${dir}${seconds ? ` --timeout ${seconds}` : ''}`)
       process.exit(0)
     }
-    if (!events) fail('[{"type":"server-stopped"}]\n# Le serveur est arrêté. Dis-le à l\'utilisateur ; `serve` reprend où il en était.')
+    if (!events) fail('[{"type":"server-stopped"}]\n# The server is stopped. Tell the user; `serve` resumes where it left off.')
     console.log(events)
-    // La marche à suivre accompagne chaque évènement : elle ne dépend pas de la mémoire du modèle.
+    // The instructions come with each event: they do not rely on the model's memory.
     const self = `node ${fileURLToPath(import.meta.url)}`
     const todo = {
-      question: (event) => `question ${event.id}${event.history ? ' (suite d\'une discussion, voir history)' : ''} : réponds à partir du code, avec un cas d'usage concret, puis : ${self} answer ${dir} ${event.id}  (réponse sur stdin)`,
-      review: (event) => `review : fais passer la PR ${event.pr} en review par la commande ${event.command}, avec le modèle ${event.model} et l'effort ${event.effort}, sans rien poster ni corriger. Si tu ne peux pas respecter ces trois choix, envoie {"error":"…"} à findings.${event.known?.length ? ` ${event.known.length} constat(s) sont déjà dans la page (known) : n'envoie que les nouveaux.` : ''} Challenge chaque constat contre le code existant, puis : ${self} findings ${dir}  (JSON sur stdin, voir SKILL.md « La review de code »)`,
-      finish: (event) => `finish : reformule les ${event.items.length} item(s) en Conventional Comments${event.instructions ? ', en suivant `instructions` (consignes de l\'utilisateur pour ce brouillon)' : ''}, puis : ${self} draft ${dir}  (JSON sur stdin, voir SKILL.md « Le brouillon »)`,
-      published: (event) => `published : donne ${event.url} à l'utilisateur. Le serveur s'arrête de lui-même, n'écoute plus.`,
+      question: (event) => `question ${event.id}${event.history ? ' (follow-up in a discussion, see history)' : ''}: answer from the code, with a concrete use case, then: ${self} answer ${dir} ${event.id}  (answer on stdin)`,
+      review: (event) => `review: have PR ${event.pr} reviewed by the ${event.command} command, with the ${event.model} model and ${event.effort} effort, without posting or fixing anything. If you cannot honour these three choices, send {"error":"…"} to findings.${event.known?.length ? ` ${event.known.length} finding(s) are already in the page (known): send only the new ones.` : ''} Challenge each finding against the existing code, then: ${self} findings ${dir}  (JSON on stdin, see SKILL.md "The code review")`,
+      finish: (event) => `finish: rewrite the ${event.items.length} item(s) as Conventional Comments${event.instructions ? ', following `instructions` (the user\'s guidance for this draft)' : ''}, then: ${self} draft ${dir}  (JSON on stdin, see SKILL.md "The draft")`,
+      published: (event) => `published: give ${event.url} to the user. The server stops on its own, stop listening.`,
     }
     const list = JSON.parse(events)
     for (const event of list) console.log(`# ${todo[event.type]?.(event) ?? event.type}`)
-    if (!list.some((event) => event.type === 'published')) console.log(`# Ensuite, relance aussitôt : ${self} wait ${dir}${seconds ? ` --timeout ${seconds}` : ''}`)
+    if (!list.some((event) => event.type === 'published')) console.log(`# Then run it again right away: ${self} wait ${dir}${seconds ? ` --timeout ${seconds}` : ''}`)
     return
   }
   if (command === 'answer') return console.log(await call(dir, 'POST', '/session/answer', { id: args[1], text: stdin().trim() }))
   if (command === 'findings') return console.log(await call(dir, 'POST', '/session/findings', JSON.parse(stdin())))
   if (command === 'draft') return console.log(await call(dir, 'POST', '/session/draft', JSON.parse(stdin())))
   if (command === 'stop') return call(dir, 'POST', '/session/stop', {}).catch(() => {})
-  fail('Usage : server.mjs prepare [pr] | check <dir> | start <dir> [--no-open] | serve <dir> [--no-open] | wait <dir> [--timeout s] | answer <dir> <id> | findings <dir> | draft <dir> | stop <dir> | update')
+  fail('Usage: server.mjs prepare [pr] | check <dir> | start <dir> [--no-open] | serve <dir> [--no-open] | wait <dir> [--timeout s] | answer <dir> <id> | findings <dir> | draft <dir> | stop <dir> | update')
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2)).catch((err) => fail(err.message))

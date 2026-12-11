@@ -82,7 +82,7 @@ svg {
   overflow: hidden;
 }
 
-/* Barre latérale */
+/* Sidebar */
 #side {
   position: sticky;
   top: 0;
@@ -267,7 +267,7 @@ svg {
   flex: 1;
 }
 
-/* Contrôles */
+/* Controls */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -375,7 +375,7 @@ textarea::placeholder {
   color: var(--muted);
 }
 
-/* Zone principale */
+/* Main area */
 main {
   min-width: 0;
   max-width: 110rem;
@@ -450,7 +450,7 @@ main {
   margin-top: 1.5rem;
 }
 
-/* Fichier */
+/* File */
 .file {
   margin-top: 0.75rem;
   border: 1px solid var(--line);
@@ -728,7 +728,7 @@ code.emp,
   font-style: italic;
 }
 
-/* Discussion dans le diff */
+/* Discussion in the diff */
 .inl {
   display: grid;
   gap: 0.5rem;
@@ -877,7 +877,7 @@ code.emp,
   font-size: 0.8125rem;
 }
 
-/* Brouillon */
+/* Draft */
 .draft {
   max-width: 52rem;
 }
@@ -958,7 +958,7 @@ code.emp,
   overflow-wrap: anywhere;
 }
 
-/* Aide et messages */
+/* Help and messages */
 #help {
   inset: auto auto 4.5rem 1rem;
   width: 17rem;
@@ -1052,7 +1052,7 @@ kbd {
   }
 }
 
-/* Schémas animés */
+/* Animated diagrams */
 .dg {
   margin: 0.75rem 0 0;
   padding: 0.5rem 0.75rem 0.625rem;
@@ -1130,7 +1130,7 @@ kbd {
   }
 }
 
-/* Accueil */
+/* Home */
 .home {
   max-width: 68rem;
 }
@@ -1184,7 +1184,7 @@ kbd {
   font: 0.86em var(--mono);
 }
 
-/* Réglages de la review de code */
+/* Code review settings */
 input[type='text'] {
   display: block;
   width: 100%;
@@ -1237,7 +1237,7 @@ input[type='text']::placeholder {
   font-size: 0.8125rem;
 }
 
-/* Review de code en cours : rappel permanent dans la barre latérale */
+/* Code review running: permanent reminder in the sidebar */
 #reviewing {
   display: flex;
   align-items: center;
@@ -1282,7 +1282,7 @@ input[type='text']::placeholder {
   }
 }
 
-/* Constats de la review de code : accès flottant depuis toutes les vues */
+/* Code review findings: floating access from every view */
 #fab {
   position: fixed;
   right: 1.25rem;
@@ -1334,7 +1334,7 @@ input[type='text']::placeholder {
   overflow: hidden;
   font-size: 0.8125rem;
 }
-/* Le toast passe au-dessus du bouton flottant */
+/* The toast goes above the floating button */
 #toast {
   bottom: 4.25rem;
 }
@@ -1411,7 +1411,7 @@ input[type='text']::placeholder {
   color: var(--accent);
 }
 
-/* Parcours de lecture : groupes × zones du dépôt */
+/* Reading path: groups × repo zones */
 .mx {
   margin-top: 0.75rem;
   overflow-x: auto;
@@ -1557,7 +1557,7 @@ h2 .num {
   margin-right: 0.25rem;
 }
 
-/* Suite d'une discussion avec Claude */
+/* Follow-up of a discussion with Claude */
 .answer .by .me {
   color: var(--text);
 }
@@ -1572,7 +1572,7 @@ h2 .num {
   min-height: 2.25rem;
 }
 
-/* Poignée de largeur de la barre latérale */
+/* Sidebar width handle */
 #resize {
   position: absolute;
   top: 0;
@@ -1590,7 +1590,7 @@ h2 .num {
   background: linear-gradient(to right, transparent 37.5%, var(--accent) 37.5%, var(--accent) 62.5%, transparent 62.5%);
 }
 
-/* Accueil : en-tête, réglages en lignes, légende de la matrice */
+/* Home: header, settings in rows, matrix legend */
 .home-head {
   display: flex;
   flex-wrap: wrap;
@@ -1702,7 +1702,7 @@ h2 .num {
   font-size: 0.75rem;
 }
 
-/* Case de la matrice ouverte en grand : ses fichiers, d'où l'on navigue */
+/* Matrix cell opened large: its files, where you navigate from */
 #cell-pop {
   position: fixed;
   inset: auto;

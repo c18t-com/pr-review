@@ -1,4 +1,5 @@
 import { parseRows, pairRows, fileZones } from './diff.js'
+import { t, plural, lang } from './i18n.js'
 
 const $ = (sel, el = document) => el.querySelector(sel)
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)]
@@ -8,13 +9,12 @@ const h = (html) => {
   return tpl.content.firstElementChild
 }
 const esc = (text) => String(text ?? '').replace(/[&<>"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char])
-const plural = (count, word) => `${count} ${word}${count > 1 ? 's' : ''}`
 const inline = (text) =>
   esc(text)
     .replace(/`([^`]+)`/g, '<code>$1</code>')
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/\n/g, '<br>')
-// Markdown minimal : blocs de code, code en ligne, gras, paragraphes. Le reste s'affiche tel quel.
+// Minimal Markdown: code blocks, inline code, bold, paragraphs. Everything else shows as is.
 const md = (src) =>
   String(src ?? '')
     .split(/```[^\n]*\n([\s\S]*?)```/)
@@ -39,12 +39,12 @@ const I = {
   keys: icon('<rect x="1.5" y="4" width="13" height="8" rx="1.5"/><path d="M4.5 7h.01M7 7h.01M9.5 7h.01M12 7h.01M5 9.5h6"/>'),
 }
 
-const BIG = 1500 // lignes modifiées au-delà desquelles un diff ne se charge qu'à la demande
-const CHUNK = 300 // lignes de diff posées par image
+const BIG = 1500 // changed lines beyond which a diff only loads on demand
+const CHUNK = 300 // diff lines laid out per frame
 const main = $('#main')
 const S = { data: null, files: new Map(), group: 0, view: 'review', split: localStorage.prrSplit === '1', session: 'away' }
 
-// La clé arrive dans le fragment du lien donné par la session ; sans elle, le serveur refuse toute requête
+// The key comes in the fragment of the link given by the session; without it, the server rejects every request
 const KEY = location.hash.slice(1) || localStorage.getItem('prr:key') || ''
 if (location.hash) {
   localStorage.setItem('prr:key', KEY)
@@ -56,7 +56,7 @@ async function api(route, body) {
   if (!res.ok) throw new Error(data.error ?? res.statusText)
   return data
 }
-const save = (route, body) => api(route, body).catch((err) => toast(`Enregistrement impossible : ${err.message}`))
+const save = (route, body) => api(route, body).catch((err) => toast(t('error.save', { error: err.message })))
 
 let toastTimer
 function toast(text) {
@@ -75,35 +75,35 @@ const split2 = (file) => {
 }
 const openItems = () => S.data.state.items.filter((item) => !item.published)
 
-// ---------- Barre latérale ----------
+// ---------- Sidebar ----------
 
 function updateProgress() {
   const total = S.data.files.length
   const done = S.data.files.filter((file) => viewed(file.path)).length
   const pct = total ? Math.round((done / total) * 100) : 100
   const left = total - done
-  $('#pct').textContent = `${pct} %`
-  $('#left').textContent = left ? `${plural(left, 'fichier')} ${left > 1 ? 'restants' : 'restant'} sur ${total}` : 'Tout est relu'
+  $('#pct').textContent = t('percent', { count: pct })
+  $('#left').textContent = left ? plural('progress.left', left, { total }) : t('progress.done')
   $('#bar').style.transform = `scaleX(${pct / 100})`
   $('.bar').setAttribute('aria-valuenow', pct)
-  document.title = `${pct} % · #${S.data.pr.number} ${S.data.pr.title}`
+  document.title = `${t('percent', { count: pct })} · #${S.data.pr.number} ${S.data.pr.title}`
   renderGroups()
 }
 
-// Visible dans la barre latérale quelle que soit la vue, tant que la review de code tourne.
+// Visible in the sidebar whatever the view, as long as the code review is running.
 function renderReviewing() {
   const { review } = S.data
   $('#reviewing').hidden = review.status !== 'pending'
-  $('#reviewing span').textContent = `Review de code en cours · ${review.command ?? ''}`
+  $('#reviewing span').textContent = t('review.running', { command: review.command ?? '' })
 }
 
-// Les constats restent à portée sur toutes les vues : un bouton flottant ouvre la liste, un clic y mène.
+// Findings stay within reach on every view: a floating button opens the list, a click goes there.
 const statePill = (id) => {
   const decision = S.data.state.findings[id]
-  return `<span class="pill ${decision ?? 'todo'}">${{ keep: 'Gardé pour la review', dismiss: 'Écarté' }[decision] ?? 'À trancher'}</span>`
+  return `<span class="pill ${decision ?? 'todo'}">${{ keep: t('finding.kept'), dismiss: t('finding.dismissed') }[decision] ?? t('finding.todo')}</span>`
 }
 
-// Un constat est « vu » dès qu'on agit dessus (garder, écarter, question) ou qu'il reste 3 s à l'écran. Gardé dans le navigateur, par PR.
+// A finding is "seen" once you act on it (keep, dismiss, question) or it stays 3 s on screen. Kept in the browser, per PR.
 const seenKey = () => `prr:seen:${S.data.pr.url}`
 const seenIds = () => new Set(JSON.parse(localStorage.getItem(seenKey()) ?? '[]'))
 function markSeen(id) {
@@ -111,7 +111,7 @@ function markSeen(id) {
   renderFab()
 }
 
-// Trois secondes d'affilée à l'écran, sans défilement, onglet visible : le constat a été lu
+// Three seconds in a row on screen, no scrolling, tab visible: the finding has been read
 const dwell = new Map()
 const startDwell = (target) => {
   const id = target.dataset.finding
@@ -129,7 +129,7 @@ const seenWatch = new IntersectionObserver(
   },
   { threshold: 0.6 },
 )
-// Tant que la page défile, on passe sur le constat sans le lire : le compte repart de zéro
+// While the page scrolls, the finding goes by unread: the count starts over
 addEventListener('scroll', () => dwell.forEach(({ target }) => startDwell(target)), { passive: true })
 
 function renderFab() {
@@ -138,11 +138,11 @@ function renderFab() {
   const done = list.filter((item) => seen.has(item.id)).length
   $('#fab').hidden = !list.length
   if (!list.length) $('#fab-list').hidePopover()
-  $('#fab-btn').textContent = `Constats · ${done} vu${done > 1 ? 's' : ''} sur ${list.length}`
+  $('#fab-btn').textContent = plural('fab.button', done, { total: list.length })
   const top = $('#fab-list').scrollTop
-  $('#fab-list').innerHTML = `<p class="head">${done} vu${done > 1 ? 's' : ''} sur ${list.length}</p><ul>${list
+  $('#fab-list').innerHTML = `<p class="head">${plural('fab.head', done, { total: list.length })}</p><ul>${list
     .map((item) => {
-      return `<li><button type="button" data-id="${esc(item.id)}" class="${seen.has(item.id) ? 'seen' : ''}" ${item.id === S.lastFinding ? 'aria-current="true"' : ''}><span class="where">${seen.has(item.id) ? `${I.check}<span class="sr">vu</span> ` : ''}${esc(split2(item.path)[1])}${item.line ? ` · L${esc(item.line)}` : ''}</span><span class="what">${esc(item.body)}</span>${statePill(item.id)}</button></li>`
+      return `<li><button type="button" data-id="${esc(item.id)}" class="${seen.has(item.id) ? 'seen' : ''}" ${item.id === S.lastFinding ? 'aria-current="true"' : ''}><span class="where">${seen.has(item.id) ? `${I.check}<span class="sr">${t('seen')}</span> ` : ''}${esc(split2(item.path)[1])}${item.line ? ` · L${esc(item.line)}` : ''}</span><span class="what">${esc(item.body)}</span>${statePill(item.id)}</button></li>`
     })
     .join('')}</ul>`
   $('#fab-list').scrollTop = top
@@ -156,20 +156,20 @@ function gotoFinding(id) {
   return gotoCard(finding.path, `[data-finding="${CSS.escape(id)}"]`)
 }
 
-// Ouvre le groupe et le fichier, puis amène à l'écran la carte (constat ou remarque) désignée
+// Opens the group and the file, then brings the given card (finding or remark) on screen
 async function gotoCard(path, selector) {
   const index = S.files.get(path).group
   if (S.view !== 'review' || S.group !== index) showGroup(index)
   const card = cardOf(path)
   setOpen(card, true)
   card.scrollIntoView({ block: 'start' })
-  // Le constat n'existe dans la page qu'une fois le diff chargé puis rendu, tranche par tranche
+  // The finding only exists in the page once the diff is loaded then rendered, chunk by chunk
   const find = () => card.querySelector(selector)
   for (let tries = 0; tries < 300 && card.isConnected && !find(); tries++) await new Promise(requestAnimationFrame)
   const el = find()
   if (!el) return
   el.scrollIntoView({ block: 'center' })
-  // Les diffs situés au-dessus se chargent en arrivant à l'écran et repoussent le constat : on recale une fois la page stable
+  // Diffs above load as they reach the screen and push the finding down: realign once the page is stable
   for (let tries = 0, last = NaN; tries < 20 && el.isConnected; tries++) {
     await new Promise((done) => setTimeout(done, 100))
     const top = el.getBoundingClientRect().top
@@ -185,11 +185,11 @@ async function gotoCard(path, selector) {
 function renderGroups() {
   renderReviewing()
   renderFab()
-  $('#groups').innerHTML = `<button type="button" class="g" data-g="home" ${S.view === 'home' ? 'aria-current="true"' : ''}><span class="gt">Accueil</span></button><ol>${S.data.groups
+  $('#groups').innerHTML = `<button type="button" class="g" data-g="home" ${S.view === 'home' ? 'aria-current="true"' : ''}><span class="gt">${t('nav.home')}</span></button><ol>${S.data.groups
     .map((group, index) => {
       const done = group.files.filter((file) => viewed(file.path)).length
       const current = index === S.group && S.view === 'review'
-      const count = done === group.files.length ? `<span class="gc done">${I.check}<span class="sr">relu</span></span>` : `<span class="gc">${done}/${group.files.length}</span>`
+      const count = done === group.files.length ? `<span class="gc done">${I.check}<span class="sr">${t('viewed')}</span></span>` : `<span class="gc">${done}/${group.files.length}</span>`
       const files = group.files
         .map((file) => `<li><a href="#${fid(file.path)}" title="${esc(file.path)}" class="${viewed(file.path) ? 'seen' : ''}">${viewed(file.path) ? I.check : ''}<span>${esc(split2(file.path)[1])}</span></a></li>`)
         .join('')
@@ -200,21 +200,16 @@ function renderGroups() {
 
 function updateFinish() {
   const status = S.data.state.draft.status
-  $('#finish').textContent = status === 'ready' ? 'Voir le brouillon' : status === 'pending' ? 'Brouillon en cours…' : 'Terminer la review'
+  $('#finish').textContent = status === 'ready' ? t('finish.view') : status === 'pending' ? t('finish.pending') : t('finish.start')
 }
 
 function setSession(status) {
   S.session = status
   $('#session').dataset.status = status
-  $('#session span').textContent = {
-    listening: 'Claude est à l’écoute',
-    busy: 'Claude travaille',
-    away: 'Session Claude absente : relance le skill',
-    down: 'Serveur arrêté : relance le skill, rien n’est perdu',
-  }[status]
+  $('#session span').textContent = t(`session.${status}`)
 }
 
-// ---------- Groupe et fichiers ----------
+// ---------- Group and files ----------
 
 function countsFor(file) {
   const state = S.data.state
@@ -227,16 +222,16 @@ function countsFor(file) {
 
 function cardHtml(file, shut) {
   const [dir, name] = split2(file.path)
-  const badge = { added: 'ajouté', deleted: 'supprimé', renamed: 'renommé' }[file.status]
+  const badge = { added: t('file.added'), deleted: t('file.deleted'), renamed: t('file.renamed') }[file.status]
   return `<section class="file${shut ? ' shut' : ''}" id="${fid(file.path)}" data-path="${esc(file.path)}">
     <header class="fh">
-      <button class="tw" type="button" data-act="toggle" aria-expanded="${!shut}" aria-label="Déplier ${esc(file.path)}">${I.chevron}</button>
+      <button class="tw" type="button" data-act="toggle" aria-expanded="${!shut}" aria-label="${t('file.expand', { path: esc(file.path) })}">${I.chevron}</button>
       <span class="path"><span class="dir">${esc(dir)}</span>${esc(name)}</span>
-      ${badge ? `<span class="badge" ${file.oldPath ? `title="Avant : ${esc(file.oldPath)}"` : ''}>${badge}</span>` : ''}
+      ${badge ? `<span class="badge" ${file.oldPath ? `title="${t('file.before', { path: esc(file.oldPath) })}"` : ''}>${badge}</span>` : ''}
       <span class="counts"></span>
       <span class="stat"><b class="a">+${file.add}</b><b class="d">−${file.del}</b></span>
-      <button class="btn icon" type="button" data-act="comment-file" aria-label="Commenter le fichier" title="Commenter le fichier">${I.comment}</button>
-      <label class="vw"><input type="checkbox" data-act="viewed" ${viewed(file.path) ? 'checked' : ''} /> Relu</label>
+      <button class="btn icon" type="button" data-act="comment-file" aria-label="${t('file.comment')}" title="${t('file.comment')}">${I.comment}</button>
+      <label class="vw"><input type="checkbox" data-act="viewed" ${viewed(file.path) ? 'checked' : ''} /> ${t('file.viewed')}</label>
     </header>
     ${file.note ? `<p class="note">${inline(file.note)}</p>` : ''}
     <div class="fb"><div class="inl fa"></div><div class="diff"></div></div>
@@ -248,7 +243,7 @@ const lazy = new IntersectionObserver(
   { rootMargin: '900px 0px' },
 )
 
-// Historique du navigateur : chaque vue (accueil, groupe, brouillon) est une étape, pour que Précédent et Suivant marchent
+// Browser history: each view (home, group, draft) is a step, so Back and Forward work
 history.scrollRestoration = 'manual'
 let restoring = false
 function remember(state) {
@@ -256,7 +251,7 @@ function remember(state) {
   const now = history.state
   if (!now) return history.replaceState(state, '')
   if (now.view === state.view && now.group === state.group) return
-  history.replaceState({ ...now, y: scrollY }, '') // où l'on était, pour y revenir
+  history.replaceState({ ...now, y: scrollY }, '') // where we were, to come back to it
   history.pushState(state, '')
 }
 addEventListener('popstate', ({ state }) => {
@@ -280,21 +275,21 @@ function showGroup(index) {
   main.innerHTML = `
     <div class="bar-top">
       <div class="pager">
-        <button class="btn icon" type="button" data-act="prev" aria-label="Groupe précédent" ${index ? '' : 'disabled'}>${I.left}</button>
-        <span>Groupe ${index + 1} sur ${total}</span>
-        <button class="btn icon" type="button" data-act="next" aria-label="Groupe suivant" ${next ? '' : 'disabled'}>${I.right}</button>
+        <button class="btn icon" type="button" data-act="prev" aria-label="${t('group.prev')}" ${index ? '' : 'disabled'}>${I.left}</button>
+        <span>${t('group.position', { index: index + 1, total })}</span>
+        <button class="btn icon" type="button" data-act="next" aria-label="${t('group.next')}" ${next ? '' : 'disabled'}>${I.right}</button>
       </div>
-      <div class="seg" role="group" aria-label="Affichage du diff">
-        <button type="button" data-act="unified" aria-pressed="${!S.split}">Unifié</button>
-        <button type="button" data-act="split" aria-pressed="${S.split}">Côte à côte</button>
+      <div class="seg" role="group" aria-label="${t('diff.view')}">
+        <button type="button" data-act="unified" aria-pressed="${!S.split}">${t('diff.unified')}</button>
+        <button type="button" data-act="split" aria-pressed="${S.split}">${t('diff.split')}</button>
       </div>
     </div>
     <header class="gh">
       <h2>${badge(index)} ${esc(group.title)}</h2>
       <div class="prose">${md(group.intro)}</div>
-      ${group.useCase ? `<aside class="card usecase"><header><span class="tag">Cas d’usage</span></header><div class="body">${md(group.useCase)}</div>${diagramsHtml(group)}</aside>` : ''}
+      ${group.useCase ? `<aside class="card usecase"><header><span class="tag">${t('usecase')}</span></header><div class="body">${md(group.useCase)}</div>${diagramsHtml(group)}</aside>` : ''}
       <div class="gh-actions">
-        <button class="btn" type="button" data-act="general">${I.comment} Remarque ou question générale</button>
+        <button class="btn" type="button" data-act="general">${I.comment} ${t('group.general')}</button>
         <button class="btn" type="button" data-act="all">${I.check} <span></span></button>
         <button class="btn" type="button" data-act="fold">${I.expand} <span></span></button>
       </div>
@@ -303,8 +298,8 @@ function showGroup(index) {
     ${group.files.map((ref) => cardHtml(S.files.get(ref.path), viewed(ref.path) || group.collapsed)).join('')}
     <footer class="gf">${
       next
-        ? `<button class="btn" type="button" data-act="next-viewed">Marquer relu et passer à : ${esc(next.title)} ${I.right}</button>`
-        : `<button class="btn" type="button" data-act="finish-viewed">Marquer relu et terminer la review ${I.right}</button>`
+        ? `<button class="btn" type="button" data-act="next-viewed">${t('group.nextViewed', { title: esc(next.title) })} ${I.right}</button>`
+        : `<button class="btn" type="button" data-act="finish-viewed">${t('group.finishViewed')} ${I.right}</button>`
     }</footer>`
   $$('.file', main).forEach((card) => {
     updateCounts(card)
@@ -323,14 +318,14 @@ function markGroupViewed() {
   if (rest.length) setViewed(rest, true)
 }
 
-// Chaque groupe a sa couleur et son numéro, les mêmes dans la barre latérale, l'en-tête du groupe et la matrice
+// Each group has its colour and number, the same in the sidebar, the group header and the matrix
 const tint = (index) => {
   const hue = Math.round((index * 360) / S.data.groups.length + 20) % 360
   return `--c: light-dark(oklch(0.62 0.14 ${hue}), oklch(0.76 0.12 ${hue}))`
 }
 const badge = (index) => `<b class="num" style="${tint(index)}">${index + 1}</b>`
 
-// Groupes × zones du dépôt : ce que chaque changement traverse, et où en est la relecture
+// Groups × repo zones: what each change goes through, and how far the reading is
 function matrixHtml() {
   const { files, groups } = S.data
   const zones = (S.zones = fileZones(files.map((file) => file.path)))
@@ -344,13 +339,13 @@ function matrixHtml() {
           const dots = inside
             .map((file) => {
               const side = Math.round(Math.max(8, Math.min(22, Math.sqrt(file.add + file.del) * 1.6)))
-              const label = `${file.path}, +${file.add} −${file.del}${viewed(file.path) ? ', relu' : ''}`
+              const label = `${file.path}, +${file.add} −${file.del}${viewed(file.path) ? `, ${t('viewed')}` : ''}`
               return `<i class="dot ${viewed(file.path) ? 'seen' : ''}" title="${esc(label)}" style="width:${side}px;height:${side}px"></i>`
             })
             .join('')
-          // La case s'ouvre d'abord en grand ; c'est de là qu'on va vers un fichier
+          // The cell first opens large; that is where you go to a file from
           return inside.length
-            ? `<td class="hit"><button type="button" class="cell" data-act="cell" data-g="${index}" data-zone="${esc(name)}" aria-label="${esc(`${group.title}, ${name} : ${plural(inside.length, 'fichier')}`)}"><span class="dots">${dots}</span></button></td>`
+            ? `<td class="hit"><button type="button" class="cell" data-act="cell" data-g="${index}" data-zone="${esc(name)}" aria-label="${esc(t('matrix.cell', { group: group.title, zone: name, files: plural('files', inside.length) }))}"><span class="dots">${dots}</span></button></td>`
             : '<td></td>'
         })
         .join('')
@@ -358,7 +353,7 @@ function matrixHtml() {
     })
     .join('')
   return `<div class="mx"><table class="matrix"><thead><tr><th></th>${names.map((name) => `<th scope="col">${esc(name).replace('/', '/<wbr>')}</th>`).join('')}</tr></thead><tbody>${rows}</tbody>
-    <tfoot><tr><td>fichiers par zone</td>${names.map((name) => `<td>${files.filter((file) => zones.get(file.path) === name).length}</td>`).join('')}</tr></tfoot></table></div>`
+    <tfoot><tr><td>${t('matrix.total')}</td>${names.map((name) => `<td>${files.filter((file) => zones.get(file.path) === name).length}</td>`).join('')}</tr></tfoot></table></div>`
 }
 
 function showHome() {
@@ -370,61 +365,61 @@ function showHome() {
   const firstOpen = Math.max(groups.findIndex((group) => group.files.some((file) => !viewed(file.path))), 0)
   const good = review.findings.filter((item) => item.verdict === 'justified')
   const bad = review.findings.filter((item) => item.verdict !== 'justified')
-  // Une ligne par réglage : le libellé à gauche, le choix à droite, l'aide dessous
+  // One row per setting: label on the left, choice on the right, hint below
   const pick = (name, legend, options, hint = '') =>
     `<div class="opt"><span class="lbl" id="lbl-${name}">${legend}</span><div><div class="seg" role="radiogroup" aria-labelledby="lbl-${name}">${Object.entries(options)
       .map(([value, text]) => `<label><input type="radio" name="${name}" value="${esc(value)}" ${localStorage.getItem(`prr:${name}`) === value ? 'checked' : ''} /><span>${esc(text)}</span></label>`)
       .join('')}</div>${hint ? `<p class="hint">${hint}</p>` : ''}</div></div>`
   const launch = (label) => `<form class="launch">
-    ${review.error ? `<p class="prose err" role="alert">La review n’a pas pu se lancer : ${esc(review.error)}</p>` : ''}
-    ${pick('command', 'Commande', Object.fromEntries(options.commands.map((item) => [item.id, item.id])), options.commands.filter((item) => item.hint).map((item) => `<code>${esc(item.id)}</code> ${esc(item.hint)}`).join(' · '))}
-    ${pick('model', 'Modèle', Object.fromEntries(options.models.map((name) => [name, name])))}
-    ${pick('effort', 'Effort', Object.fromEntries(options.efforts.map((level) => [level, level])), 'Plus l’effort monte, plus la review cherche loin, et plus elle est longue et coûteuse.')}
-    <div class="gh-actions"><button class="btn tonal" type="button" data-act="code-review">${label}</button><button class="link" type="button" data-act="edit-config">Modifier les commandes et modèles</button></div></form>`
+    ${review.error ? `<p class="prose err" role="alert">${t('launch.error', { error: esc(review.error) })}</p>` : ''}
+    ${pick('command', t('launch.command'), Object.fromEntries(options.commands.map((item) => [item.id, item.id])), options.commands.filter((item) => item.hint).map((item) => `<code>${esc(item.id)}</code> ${esc(item.hint)}`).join(' · '))}
+    ${pick('model', t('launch.model'), Object.fromEntries(options.models.map((name) => [name, name])))}
+    ${pick('effort', t('launch.effort'), Object.fromEntries(options.efforts.map((level) => [level, level])), t('launch.effortHint'))}
+    <div class="gh-actions"><button class="btn tonal" type="button" data-act="code-review">${label}</button><button class="link" type="button" data-act="edit-config">${t('launch.edit')}</button></div></form>`
   const field = (label, name, value, hint) => `<label class="fld"><span>${label}</span><input type="text" name="${name}" value="${esc(value)}" />${hint ? `<small class="hint">${hint}</small>` : ''}</label>`
-  const commandRow = (item) => `<li><input type="text" name="id" value="${esc(item.id)}" placeholder="nom de la commande" aria-label="Nom de la commande" /><input type="text" name="hint" value="${esc(item.hint)}" placeholder="ce qu’elle cherche" aria-label="Ce qu’elle cherche" /><button class="btn" type="button" data-act="del-command">Retirer</button></li>`
+  const commandRow = (item) => `<li><input type="text" name="id" value="${esc(item.id)}" placeholder="${t('config.commandNameHint')}" aria-label="${t('config.commandName')}" /><input type="text" name="hint" value="${esc(item.hint)}" placeholder="${t('config.commandGoalHint')}" aria-label="${t('config.commandGoal')}" /><button class="btn" type="button" data-act="del-command">${t('config.remove')}</button></li>`
   S.commandRow = commandRow
   const configHtml = `<form class="config">
-    <p class="prose">${options.source ? 'Ce que cet accueil propose pour la review de code.' : 'Premier lancement : dis ce que ton outil sait lancer. Les valeurs ci-dessous sont celles de Claude Code, garde-les si c’est ton cas.'}</p>
-    <fieldset><legend>Commandes de review</legend><ul class="cmds">${options.commands.map(commandRow).join('')}</ul>
-      <button class="btn" type="button" data-act="add-command">Ajouter une commande</button></fieldset>
-    ${field('Modèles', 'models', options.models.join(', '), 'Séparés par des virgules, tels que ton outil les nomme.')}
-    ${field('Niveaux d’effort', 'efforts', options.efforts.join(', '), 'Séparés par des virgules, du plus léger au plus poussé.')}
-    <fieldset><legend>Enregistrer</legend><div class="seg" role="radiogroup">
-      <label><input type="radio" name="target" value="personal" ${options.source === 'repo' ? '' : 'checked'} /><span>Pour moi</span></label>
-      <label><input type="radio" name="target" value="repo" ${options.source === 'repo' ? 'checked' : ''} /><span>Pour l’équipe</span></label></div>
-      <p class="hint">Pour moi : <code>${esc(options.paths.personal)}</code>. Pour l’équipe : <code>${esc(options.paths.repo)}</code>, à committer ; il passe alors avant le réglage personnel.</p></fieldset>
-    <div class="row"><p class="err" role="alert"></p>${options.source ? '<button class="btn" type="button" data-act="cancel-config">Annuler</button>' : ''}<button class="btn primary" type="button" data-act="save-config">Enregistrer</button></div>
+    <p class="prose">${options.source ? t('config.intro') : t('config.introFirst')}</p>
+    <fieldset><legend>${t('config.commands')}</legend><ul class="cmds">${options.commands.map(commandRow).join('')}</ul>
+      <button class="btn" type="button" data-act="add-command">${t('config.add')}</button></fieldset>
+    ${field(t('config.models'), 'models', options.models.join(', '), t('config.modelsHint'))}
+    ${field(t('config.efforts'), 'efforts', options.efforts.join(', '), t('config.effortsHint'))}
+    <fieldset><legend>${t('save')}</legend><div class="seg" role="radiogroup">
+      <label><input type="radio" name="target" value="personal" ${options.source === 'repo' ? '' : 'checked'} /><span>${t('config.personal')}</span></label>
+      <label><input type="radio" name="target" value="repo" ${options.source === 'repo' ? 'checked' : ''} /><span>${t('config.repo')}</span></label></div>
+      <p class="hint">${t('config.paths', { personal: esc(options.paths.personal), repo: esc(options.paths.repo) })}</p></fieldset>
+    <div class="row"><p class="err" role="alert"></p>${options.source ? `<button class="btn" type="button" data-act="cancel-config">${t('cancel')}</button>` : ''}<button class="btn primary" type="button" data-act="save-config">${t('save')}</button></div>
   </form>`
-  const used = review.model ? ` (${review.command}, ${review.model}, effort ${review.effort})` : ''
+  const used = review.model ? ` ${t('review.used', { command: review.command, model: review.model, effort: review.effort })}` : ''
   const place = (item) => `${esc(item.path)}${item.line ? ` · L${esc(item.line)}` : ''}`
   const reviewHtml =
     review.status !== 'pending' && (!options.source || S.editConfig)
       ? configHtml
       : review.status === 'pending'
-      ? `<p class="prose">La review tourne dans la session Claude${esc(used)}. Chaque constat est vérifié contre le code avant d’arriver ici : tu peux commencer à lire en attendant.${good.length ? ` Les ${plural(good.length, 'constat')} déjà là ${good.length > 1 ? 'restent' : 'reste'} en place, seuls les nouveaux s’ajouteront.` : ''}</p>
-         ${S.session === 'away' || S.session === 'down' ? '<p class="prose err">La session Claude ne répond pas. Relance le skill dans le terminal, la demande l’attend.</p>' : '<i class="sk block"></i>'}`
+      ? `<p class="prose">${t('review.pending', { used: esc(used) })}${good.length ? ` ${plural('review.pendingKept', good.length)}` : ''}</p>
+         ${S.session === 'away' || S.session === 'down' ? `<p class="prose err">${t('session.silent')}</p>` : '<i class="sk block"></i>'}`
       : review.status === 'done'
-        ? `<p class="prose">${good.length ? `${plural(good.length, 'constat')} ${good.length > 1 ? 'tiennent' : 'tient'} après vérification dans le code` : 'Aucun constat ne tient après vérification dans le code'}${bad.length ? `, ${bad.length} ${bad.length > 1 ? 'sont écartés' : 'est écarté'}` : ''}.${good.length ? ' À toi de garder ou d’écarter chacun.' : ''}</p>
-           ${review.model ? `<p class="hint by-run">Faite avec <code>${esc(review.command)}</code> · ${esc(review.model)} · effort ${esc(review.effort)}</p>` : ''}
-           <ul class="rows">${good.map((item) => `<li><div><p class="where">${place(item)} ${statePill(item.id)}</p><div class="body">${md(item.body)}</div></div><button class="btn" type="button" data-act="goto-finding" data-id="${esc(item.id)}">Voir ${I.right}</button></li>`).join('')}</ul>
-           ${bad.length ? `<details class="card"><summary><span class="tag">${plural(bad.length, 'constat')} ${bad.length > 1 ? 'écartés' : 'écarté'} après vérification</span></summary>${bad.map((item) => `<div class="msg"><p class="where">${place(item)}</p><div class="body">${md(item.body)}</div><div class="uc"><p class="by"><b>Pourquoi il ne tient pas</b></p><div class="body">${md(item.proof)}</div></div></div>`).join('')}</details>` : ''}
-           <details class="again"><summary>Relancer une review de code</summary>${launch('Relancer la review de code')}</details>`
-        : `<p class="prose">Facultatif. Claude passe le code de la PR en review, puis confronte chaque constat au code existant pour ne garder que ceux qui se justifient. Ils arrivent ensuite sur leurs lignes dans le diff, et tu gardes ou écartes chacun.</p>
-           ${launch('Lancer la review de code')}`
+        ? `<p class="prose">${good.length ? plural('review.done', good.length) : t('review.doneNone')}${bad.length ? `, ${plural('review.rejected', bad.length)}` : ''}.${good.length ? ` ${t('review.decide')}` : ''}</p>
+           ${review.model ? `<p class="hint by-run">${t('review.runWith', { command: esc(review.command), model: esc(review.model), effort: esc(review.effort) })}</p>` : ''}
+           <ul class="rows">${good.map((item) => `<li><div><p class="where">${place(item)} ${statePill(item.id)}</p><div class="body">${md(item.body)}</div></div><button class="btn" type="button" data-act="goto-finding" data-id="${esc(item.id)}">${t('view')} ${I.right}</button></li>`).join('')}</ul>
+           ${bad.length ? `<details class="card"><summary><span class="tag">${plural('review.rejectedTitle', bad.length)}</span></summary>${bad.map((item) => `<div class="msg"><p class="where">${place(item)}</p><div class="body">${md(item.body)}</div><div class="uc"><p class="by"><b>${t('review.whyNot')}</b></p><div class="body">${md(item.proof)}</div></div></div>`).join('')}</details>` : ''}
+           <details class="again"><summary>${t('review.again')}</summary>${launch(t('review.rerun'))}</details>`
+        : `<p class="prose">${t('review.intro')}</p>
+           ${launch(t('review.run'))}`
   const left = files.filter((file) => !viewed(file.path)).length
   main.innerHTML = `<section class="home">
     <div class="home-head">
       <div><h2>${esc(pr.title)}</h2>
-        <p class="facts"><span>${plural(files.length, 'fichier')}</span><span>${plural(groups.length, 'groupe')}</span><span><b class="a">+${sum('add')}</b> <b class="d">−${sum('del')}</b></span><span>${esc(pr.author)}</span><span>${left ? `${left} à relire` : 'tout est relu'}</span></p>
+        <p class="facts"><span>${plural('files', files.length)}</span><span>${plural('groups', groups.length)}</span><span><b class="a">+${sum('add')}</b> <b class="d">−${sum('del')}</b></span><span>${esc(pr.author)}</span><span>${left ? t('home.left', { count: left }) : t('home.allViewed')}</span></p>
         <div class="summary body">${md(S.data.summary ?? '')}</div></div>
-      <button class="btn primary" type="button" data-act="open-group" data-g="${firstOpen}">${Object.keys(S.data.state.viewed).length ? 'Reprendre la lecture' : 'Commencer la lecture'} ${I.right}</button>
+      <button class="btn primary" type="button" data-act="open-group" data-g="${firstOpen}">${Object.keys(S.data.state.viewed).length ? t('home.resume') : t('home.start')} ${I.right}</button>
     </div>
-    <h3>Review de code</h3>
+    <h3>${t('review.title')}</h3>
     ${reviewHtml}
-    <h3>Parcours de lecture</h3>
+    <h3>${t('home.path')}</h3>
     ${matrixHtml()}
-    <p class="key"><span><i class="dot"></i>à relire</span><span><i class="dot seen"></i>relu</span><span>Un carré par fichier, plus grand quand plus de lignes changent. Clique une case pour voir ses fichiers.</span></p>
+    <p class="key"><span><i class="dot"></i>${t('legend.todo')}</span><span><i class="dot seen"></i>${t('viewed')}</span><span>${t('legend.hint')}</span></p>
   </section>`
   renderGroups()
   scrollTo(0, 0)
@@ -432,16 +427,16 @@ function showHome() {
 
 function updateAllLabel() {
   const label = $('[data-act="all"] span', main)
-  if (label) label.textContent = S.data.groups[S.group].files.every((file) => viewed(file.path)) ? 'Tout remettre à relire' : 'Tout marquer relu'
+  if (label) label.textContent = S.data.groups[S.group].files.every((file) => viewed(file.path)) ? t('group.unviewAll') : t('group.viewAll')
 }
 
 const anyOpen = () => $$('.file:not(.shut)', main).length > 0
 function updateFoldLabel() {
   const label = $('[data-act="fold"] span', main)
-  if (label) label.textContent = anyOpen() ? 'Tout replier' : 'Tout déplier'
+  if (label) label.textContent = anyOpen() ? t('fold.collapse') : t('fold.expand')
 }
 
-// Replie tout si un fichier est ouvert, sinon déplie tout. Les diffs ne se chargent qu'à l'approche de l'écran.
+// Collapses all if a file is open, otherwise expands all. Diffs only load when nearing the screen.
 function foldAll() {
   const open = !anyOpen()
   for (const card of $$('.file', main)) {
@@ -455,7 +450,7 @@ function foldAll() {
 
 function updateCounts(card) {
   const count = countsFor(card.dataset.path)
-  $('.counts', card).innerHTML = count ? `${I.comment}<span>${count}</span><span class="sr">${plural(count, 'élément')} de discussion</span>` : ''
+  $('.counts', card).innerHTML = count ? `${I.comment}<span>${count}</span><span class="sr">${plural('file.counts', count)}</span>` : ''
 }
 
 function setOpen(card, open) {
@@ -487,7 +482,7 @@ const langOf = (file) => {
   const lang = LANGS[file.slice(file.lastIndexOf('.') + 1).toLowerCase()]
   return lang && window.hljs?.getLanguage(lang) ? lang : null
 }
-// shortcut: coloration ligne par ligne, un commentaire ou une chaîne sur plusieurs lignes perd sa couleur ; passer à un état par hunk si ça gêne
+// shortcut: line-by-line highlighting, a multi-line comment or string loses its colour; move to one state per hunk if it gets in the way
 const paint = (text, lang) => {
   if (!lang || text.length > 500) return esc(text)
   try {
@@ -500,17 +495,17 @@ const paint = (text, lang) => {
 function gapHtml(gap) {
   const size = gap.to ? gap.to - gap.from + 1 : 0
   const inner = !gap.to
-    ? `<button type="button" data-act="gap-down">${I.down} Afficher la suite du fichier</button>`
+    ? `<button type="button" data-act="gap-down">${I.down} ${t('gap.rest')}</button>`
     : size <= 60
-      ? `<button type="button" data-act="gap-all">${I.expand} Afficher ${plural(size, 'ligne')} ${size > 1 ? 'masquées' : 'masquée'}</button>`
-      : `<button type="button" data-act="gap-down">${I.down} 30 lignes</button><span>${size} lignes masquées</span><button type="button" data-act="gap-up">${I.up} 30 lignes</button>`
+      ? `<button type="button" data-act="gap-all">${I.expand} ${plural('gap.all', size)}</button>`
+      : `<button type="button" data-act="gap-down">${I.down} ${t('gap.step')}</button><span>${t('gap.hidden', { count: size })}</span><button type="button" data-act="gap-up">${I.up} ${t('gap.step')}</button>`
   return `<div class="gap" data-gid="${gap.id}">${inner}</div>`
 }
 
 function rowHtml(row, lang) {
   const num = (side, value, on) => (value == null ? '<i class="n"></i>' : `<i class="n${on ? ' on' : ''}" data-v="${value}"${on ? ` data-s="${side}" data-l="${value}"` : ''}></i>`)
   if (row.t === 'gap') return gapHtml(row)
-  if (row.t === 'h') return `<div class="home-head">${esc(row.s)}</div>`
+  if (row.t === 'h') return `<div class="hh">${esc(row.s)}</div>`
   if (row.t === '2') {
     const half = (cell, side) => {
       if (!cell) return '<i class="n"></i><code class="emp"></code>'
@@ -533,15 +528,15 @@ async function loadDiff(card, force) {
     box.innerHTML = `<p class="empty">${html}</p>`
     placeInline(card)
   }
-  if (file.binary) return say('Fichier binaire : rien à afficher.')
-  if (file.add + file.del > BIG && !force) return say(`Diff volumineux : ${file.add + file.del} lignes modifiées. <button class="btn" type="button" data-act="force">Afficher le diff</button>`)
+  if (file.binary) return say(t('diff.binary'))
+  if (file.add + file.del > BIG && !force) return say(`${t('diff.large', { count: file.add + file.del })} <button class="btn" type="button" data-act="force">${t('diff.show')}</button>`)
   box.innerHTML = '<i class="sk rows"></i>'
   try {
     card.rows = parseRows(await api(`/api/diff?path=${encodeURIComponent(file.path)}`), file.status)
   } catch (err) {
-    return say(`Le diff n’a pas pu être chargé : ${esc(err.message)}. <button class="btn" type="button" data-act="force">Réessayer</button>`)
+    return say(`${t('diff.error', { error: esc(err.message) })} <button class="btn" type="button" data-act="force">${t('retry')}</button>`)
   }
-  if (!card.rows.length) return say(file.status === 'renamed' ? 'Renommé sans modification.' : 'Aucune ligne modifiée.')
+  if (!card.rows.length) return say(file.status === 'renamed' ? t('diff.renamed') : t('diff.empty'))
   renderRows(card)
 }
 
@@ -573,7 +568,7 @@ async function expandGap(button, card, act) {
   try {
     res = await api(`/api/context?path=${encodeURIComponent(card.dataset.path)}&start=${start}&end=${end}`)
   } catch (err) {
-    return toast(`Lignes indisponibles : ${err.message}`)
+    return toast(t('error.lines', { error: err.message }))
   }
   const added = res.lines.map((text, offset) => ({ t: 'x', n: res.start + offset, o: res.start + offset + gap.d, s: text }))
   const lang = langOf(card.dataset.path)
@@ -594,22 +589,22 @@ async function expandGap(button, card, act) {
   } else el.outerHTML = gapHtml(gap)
 }
 
-// ---------- Discussion : fils GitHub, points d'attention, remarques, questions ----------
+// ---------- Discussion: GitHub threads, findings, remarks, questions ----------
 
 const where = (anchor) =>
-  anchor.type === 'line' ? (anchor.startLine ? `L${anchor.startLine}–${anchor.line}` : `L${anchor.line}`) : anchor.type === 'file' ? 'fichier' : anchor.type === 'thread' ? 'réponse au fil' : ''
+  anchor.type === 'line' ? (anchor.startLine ? `L${anchor.startLine}–${anchor.line}` : `L${anchor.line}`) : anchor.type === 'file' ? t('anchor.file') : anchor.type === 'thread' ? t('anchor.thread') : ''
 
 function threadCard(thread) {
   const comments = thread.comments.nodes
-  const state = thread.isResolved ? 'résolu' : thread.isOutdated ? 'obsolète' : ''
+  const state = thread.isResolved ? t('thread.resolved') : thread.isOutdated ? t('thread.outdated') : ''
   return h(`<article class="card thread" data-thread="${esc(thread.id)}"><details ${thread.isResolved ? '' : 'open'}>
-    <summary><span class="tag">Fil GitHub</span>${state ? `<span class="state">${state}</span>` : ''}<span class="who">${plural(comments.length, 'message')}</span></summary>
-    ${comments.map((comment) => `<div class="msg"><p class="by"><b>${esc(comment.author?.login ?? 'compte supprimé')}</b> <time>${new Date(comment.createdAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}</time></p><div class="body">${md(comment.body)}</div></div>`).join('')}
-    <div class="acts"><button class="btn" type="button" data-act="reply">Répondre</button></div>
+    <summary><span class="tag">${t('thread.title')}</span>${state ? `<span class="state">${state}</span>` : ''}<span class="who">${plural('thread.messages', comments.length)}</span></summary>
+    ${comments.map((comment) => `<div class="msg"><p class="by"><b>${esc(comment.author?.login ?? t('thread.deleted'))}</b> <time>${new Date(comment.createdAt).toLocaleDateString(lang, { day: 'numeric', month: 'short' })}</time></p><div class="body">${md(comment.body)}</div></div>`).join('')}
+    <div class="acts"><button class="btn" type="button" data-act="reply">${t('thread.reply')}</button></div>
   </details></article>`)
 }
 
-// Schéma de séquence animé : des acteurs en colonnes, les étapes jouées l'une après l'autre.
+// Animated sequence diagram: actors in columns, steps played one after the other.
 function diagramHtml(diagram) {
   const actors = diagram.actors ?? []
   const steps = diagram.steps ?? []
@@ -617,7 +612,7 @@ function diagramHtml(diagram) {
   const row = 46
   const x = (actor) => col * (Math.max(actors.indexOf(actor), 0) + 0.5)
   const height = 44 + steps.length * row
-  const spoken = steps.map((step) => (step.to && step.to !== step.from ? `${step.from} vers ${step.to} : ${step.label}` : `${step.from} : ${step.label}`)).join('. ')
+  const spoken = steps.map((step) => (step.to && step.to !== step.from ? t('diagram.step', { from: step.from, to: step.to, label: step.label }) : t('diagram.self', { from: step.from, label: step.label }))).join('. ')
   const body = steps
     .map((step, index) => {
       const y = 62 + index * row
@@ -629,7 +624,7 @@ function diagramHtml(diagram) {
       return `<g class="st${cls}" style="--i:${index}"><line pathLength="1" x1="${from}" y1="${y}" x2="${to - dir * 7}" y2="${y}"/><path class="hd" d="M${to} ${y}l${-dir * 9} -4.5v9z"/><text x="${(from + to) / 2}" y="${y - 8}">${esc(step.label)}</text></g>`
     })
     .join('')
-  return `<figure class="dg"><figcaption><span>${esc(diagram.title ?? 'Déroulé')}</span><button class="link" type="button" data-act="replay">Rejouer</button></figcaption>
+  return `<figure class="dg"><figcaption><span>${esc(diagram.title ?? t('diagram.title'))}</span><button class="link" type="button" data-act="replay">${t('diagram.replay')}</button></figcaption>
     <svg viewBox="0 0 ${col * actors.length} ${height}" style="max-width:${col * actors.length}px" role="img" aria-label="${esc(spoken)}">
       ${actors.map((actor) => `<line class="life" x1="${x(actor)}" y1="30" x2="${x(actor)}" y2="${height - 6}"/><text class="actor" x="${x(actor)}" y="18">${esc(actor)}</text>`).join('')}
       ${body}</svg></figure>`
@@ -638,8 +633,8 @@ const diagramsHtml = (owner) => (owner.diagrams ?? []).map(diagramHtml).join('')
 const playOnSight = new IntersectionObserver((entries) => entries.forEach((entry) => entry.isIntersecting && (entry.target.classList.add('play'), playOnSight.unobserve(entry.target))), { threshold: 0.4 })
 const watchDiagrams = (root) => $$('.dg:not(.play)', root).forEach((el) => playOnSight.observe(el))
 
-// Aide à la lecture : jamais envoyée sur GitHub.
-// Question sur une carte (constat, explication) : ancrée là où la carte est affichée, avec son texte pour contexte
+// Reading aid: never sent to GitHub.
+// Question about a card (finding, explanation): anchored where the card is shown, with its text as context
 function askAbout(el, item, excerpt) {
   const box = el.closest('.inl')
   const anchor = box.matches('.fa') ? { type: 'file', path: item.path } : { type: 'line', path: item.path, side: item.side, line: item.line }
@@ -648,46 +643,46 @@ function askAbout(el, item, excerpt) {
 }
 
 const explainCard = (item) =>
-  h(`<article class="card explain" data-explain="${S.data.explains.indexOf(item)}"><header><span class="tag">Pour comprendre</span><span class="where">L${esc(item.line)}</span></header>
+  h(`<article class="card explain" data-explain="${S.data.explains.indexOf(item)}"><header><span class="tag">${t('explain.title')}</span><span class="where">L${esc(item.line)}</span></header>
     <div class="body">${md(item.body)}</div>
-    ${item.useCase ? `<div class="uc"><p class="by"><b>Cas d’usage</b></p><div class="body">${md(item.useCase)}</div>${diagramsHtml(item)}</div>` : ''}
-    <div class="acts"><button class="btn" type="button" data-act="ask-explain">Poser une question</button></div></article>`)
+    ${item.useCase ? `<div class="uc"><p class="by"><b>${t('usecase')}</b></p><div class="body">${md(item.useCase)}</div>${diagramsHtml(item)}</div>` : ''}
+    <div class="acts"><button class="btn" type="button" data-act="ask-explain">${t('ask')}</button></div></article>`)
 
 function findingCard(finding) {
   const decision = S.data.state.findings[finding.id]
   if (decision === 'published') return null
   if (decision === 'dismiss')
-    return h(`<article class="card finding off" data-finding="${esc(finding.id)}"><p>Constat écarté. <button class="link" type="button" data-act="finding" data-d="">Rétablir</button></p></article>`)
+    return h(`<article class="card finding off" data-finding="${esc(finding.id)}"><p>${t('finding.off')} <button class="link" type="button" data-act="finding" data-d="">${t('finding.restore')}</button></p></article>`)
   const acts = decision === 'keep'
-    ? '<button class="btn" type="button" data-act="finding" data-d="">Ne plus garder</button>'
-    : '<button class="btn tonal" type="button" data-act="finding" data-d="keep">Garder pour la review</button><button class="btn" type="button" data-act="finding" data-d="dismiss">Écarter</button>'
+    ? `<button class="btn" type="button" data-act="finding" data-d="">${t('finding.unkeep')}</button>`
+    : `<button class="btn tonal" type="button" data-act="finding" data-d="keep">${t('finding.keep')}</button><button class="btn" type="button" data-act="finding" data-d="dismiss">${t('finding.dismiss')}</button>`
   return h(`<article class="card finding" data-finding="${esc(finding.id)}">
-    <header><span class="tag">Review de code</span><span class="where">L${esc(finding.line)}</span>${decision === 'keep' ? '<span class="state">gardé pour la review</span>' : ''}</header>
+    <header><span class="tag">${t('review.title')}</span><span class="where">L${esc(finding.line)}</span>${decision === 'keep' ? `<span class="state">${t('finding.keptState')}</span>` : ''}</header>
     <div class="body">${md(finding.body)}</div>
-    ${finding.proof ? `<div class="uc"><p class="by"><b>Vérifié dans le code</b></p><div class="body">${md(finding.proof)}</div></div>` : ''}
-    <div class="acts">${acts}<button class="btn" type="button" data-act="ask-finding">Poser une question</button></div></article>`)
+    ${finding.proof ? `<div class="uc"><p class="by"><b>${t('finding.proof')}</b></p><div class="body">${md(finding.proof)}</div></div>` : ''}
+    <div class="acts">${acts}<button class="btn" type="button" data-act="ask-finding">${t('ask')}</button></div></article>`)
 }
 
 function itemCard(item) {
   const question = item.kind === 'question'
-  const said = (text) => (text != null ? `<div class="answer"><p class="by"><b>Claude</b></p><div class="body">${md(text)}</div></div>` : `<div class="answer wait" role="status"><i class="sk"></i><span>${S.session === 'listening' || S.session === 'busy' ? 'Claude lit ta question…' : 'En attente de la session Claude'}</span></div>`)
+  const said = (text) => (text != null ? `<div class="answer"><p class="by"><b>Claude</b></p><div class="body">${md(text)}</div></div>` : `<div class="answer wait" role="status"><i class="sk"></i><span>${S.session === 'listening' || S.session === 'busy' ? t('answer.reading') : t('answer.waiting')}</span></div>`)
   const turns = item.turns ?? []
   const waiting = item.answer == null || turns.some((turn) => turn.a == null)
-  // La discussion continue tant qu'on veut : chaque réponse rouvre une zone de saisie
+  // The discussion goes on as long as you like: each answer reopens an input
   const answer = !question
     ? ''
-    : `${said(item.answer)}${turns.map((turn) => `<div class="answer"><p class="by"><b class="me">Toi</b></p><div class="body plain">${esc(turn.q)}</div></div>${said(turn.a)}`).join('')}${
+    : `${said(item.answer)}${turns.map((turn) => `<div class="answer"><p class="by"><b class="me">${t('you')}</b></p><div class="body plain">${esc(turn.q)}</div></div>${said(turn.a)}`).join('')}${
         waiting
           ? ''
-          : `<form class="follow"><textarea name="text" rows="1" placeholder="Poursuivre la discussion…" aria-label="Poursuivre la discussion"></textarea><div class="acts"><button class="btn tonal" type="submit">Envoyer à Claude</button><button class="btn" type="button" data-act="to-remark">En faire une remarque</button></div></form>`
+          : `<form class="follow"><textarea name="text" rows="1" placeholder="${t('follow.placeholder')}" aria-label="${t('follow.label')}"></textarea><div class="acts"><button class="btn tonal" type="submit">${t('send')}</button><button class="btn" type="button" data-act="to-remark">${t('follow.toRemark')}</button></div></form>`
       }`
   return h(`<article class="card item" data-item="${esc(item.id)}">
-    <header><span class="tag">${question ? 'Question à Claude' : 'Remarque'}</span><span class="where">${where(item.anchor)}</span><span class="sp"></span>
-      ${question ? '' : '<button class="link" type="button" data-act="edit">Modifier</button>'}<button class="link" type="button" data-act="delete">Supprimer</button></header>
+    <header><span class="tag">${question ? t('item.question') : t('item.remark')}</span><span class="where">${where(item.anchor)}</span><span class="sp"></span>
+      ${question ? '' : `<button class="link" type="button" data-act="edit">${t('edit')}</button>`}<button class="link" type="button" data-act="delete">${t('delete')}</button></header>
     <div class="body plain">${esc(item.text)}</div>${answer}</article>`)
 }
 
-// Le conteneur de discussion sous une ligne ; à défaut de ligne visible, la zone du fichier.
+// The discussion container under a line; with no visible line, the file area.
 function slot(card, at) {
   const gutter = at && card.querySelector(`i[data-s="${CSS.escape(String(at.side))}"][data-l="${CSS.escape(String(at.line))}"]`)
   if (!gutter) return $('.fa', card)
@@ -736,19 +731,19 @@ function openComposer(box, anchor, { kind = 'remark', text, editId, excerpt = ''
   $(':scope > .composer', box)?.remove()
   const key = `prr:${S.data.pr.url}:${JSON.stringify(anchor)}`
   const form = h(`<form class="composer">
-    ${editId ? '' : `<div class="seg" role="radiogroup" aria-label="Type de saisie">
-      <label><input type="radio" name="kind" value="remark" ${kind === 'remark' ? 'checked' : ''} /><span>Remarque</span></label>
-      <label><input type="radio" name="kind" value="question" ${kind === 'question' ? 'checked' : ''} /><span>Question à Claude</span></label></div>`}
-    <textarea name="text" rows="3" aria-label="Ton texte"></textarea>
-    <div class="row"><p class="hint"></p><button class="btn" type="button" data-cancel>Annuler</button><button class="btn primary" type="submit"></button></div>
+    ${editId ? '' : `<div class="seg" role="radiogroup" aria-label="${t('composer.kind')}">
+      <label><input type="radio" name="kind" value="remark" ${kind === 'remark' ? 'checked' : ''} /><span>${t('item.remark')}</span></label>
+      <label><input type="radio" name="kind" value="question" ${kind === 'question' ? 'checked' : ''} /><span>${t('item.question')}</span></label></div>`}
+    <textarea name="text" rows="3" aria-label="${t('composer.text')}"></textarea>
+    <div class="row"><p class="hint"></p><button class="btn" type="button" data-cancel>${t('cancel')}</button><button class="btn primary" type="submit"></button></div>
   </form>`)
   const area = form.elements.text
   const chosen = () => form.elements.kind?.value ?? 'remark'
   const sync = () => {
     const question = chosen() === 'question'
-    area.placeholder = question ? 'Ta question. Claude répond ici, rien ne part sur GitHub.' : 'Ta remarque, même en vrac : elle sera reformulée à la fin.'
-    $('.hint', form).textContent = question ? 'Envoyée tout de suite à la session.' : 'Gardée pour la review GitHub.'
-    $('[type="submit"]', form).textContent = editId ? 'Enregistrer' : question ? 'Envoyer à Claude' : 'Ajouter la remarque'
+    area.placeholder = question ? t('composer.questionPlaceholder') : t('composer.remarkPlaceholder')
+    $('.hint', form).textContent = question ? t('composer.questionHint') : t('composer.remarkHint')
+    $('[type="submit"]', form).textContent = editId ? t('save') : question ? t('send') : t('composer.add')
   }
   const close = () => {
     localStorage.removeItem(key)
@@ -786,12 +781,12 @@ function openComposer(box, anchor, { kind = 'remark', text, editId, excerpt = ''
   area.focus()
 }
 
-// ---------- Sélection de lignes ----------
+// ---------- Line selection ----------
 
 let drag = null
 const rowSide = (row, gutter) => (row.classList.contains('r2') ? gutter.dataset.s : row.classList.contains('del') ? 'LEFT' : 'RIGHT')
 
-// Lignes commentables entre les deux bouts, sans franchir un hunk ni du contexte déplié (GitHub le refuse).
+// Commentable lines between the two ends, without crossing a hunk or expanded context (GitHub rejects it).
 function rangeRows({ start, end }) {
   const [first, last] = start.compareDocumentPosition(end) & Node.DOCUMENT_POSITION_PRECEDING ? [end, start] : [start, end]
   const rows = []
@@ -856,7 +851,7 @@ const itemOf = (el) => S.data.state.items.find((item) => item.id === el.closest(
 const acts = {
   prev: () => S.group > 0 && showGroup(S.group - 1),
   next: () => S.group < S.data.groups.length - 1 && showGroup(S.group + 1),
-  // Le bouton du bas vaut « j'ai lu ce groupe » ; la flèche du haut et la touche n ne marquent rien.
+  // The bottom button means "I have read this group"; the top arrow and the n key mark nothing.
   'next-viewed': () => {
     markGroupViewed()
     acts.next()
@@ -876,15 +871,15 @@ const acts = {
     const inside = group.files.map((ref) => S.files.get(ref.path)).filter((file) => S.zones.get(file.path) === el.dataset.zone)
     const pop = $('#cell-pop')
     pop.style.cssText = tint(index)
-    pop.innerHTML = `<p class="head">${badge(index)}<span>${esc(group.title)}</span></p><p class="zone">${esc(el.dataset.zone)} · ${plural(inside.length, 'fichier')}</p><ul>${inside
+    pop.innerHTML = `<p class="head">${badge(index)}<span>${esc(group.title)}</span></p><p class="zone">${esc(el.dataset.zone)} · ${plural('files', inside.length)}</p><ul>${inside
       .map((file) => {
         const side = Math.round(Math.max(10, Math.min(26, Math.sqrt(file.add + file.del) * 1.9)))
         const [dir, name] = split2(file.path)
-        return `<li><button type="button" data-path="${esc(file.path)}"><span class="sq"><i class="dot ${viewed(file.path) ? 'seen' : ''}" style="width:${side}px;height:${side}px"></i></span><span class="nm"><b>${esc(name)}</b><small>${esc(dir)}</small></span><span class="ct"><b class="a">+${file.add}</b> <b class="d">−${file.del}</b>${viewed(file.path) ? '<small>relu</small>' : ''}</span></button></li>`
+        return `<li><button type="button" data-path="${esc(file.path)}"><span class="sq"><i class="dot ${viewed(file.path) ? 'seen' : ''}" style="width:${side}px;height:${side}px"></i></span><span class="nm"><b>${esc(name)}</b><small>${esc(dir)}</small></span><span class="ct"><b class="a">+${file.add}</b> <b class="d">−${file.del}</b>${viewed(file.path) ? `<small>${t('viewed')}</small>` : ''}</span></button></li>`
       })
       .join('')}</ul>`
     pop.showPopover()
-    // Posé sous la case, ramené dans la fenêtre s'il déborde
+    // Placed under the cell, brought back into the window if it overflows
     const at = el.getBoundingClientRect()
     pop.style.left = `${Math.max(8, Math.min(at.left, innerWidth - pop.offsetWidth - 8))}px`
     pop.style.top = `${at.bottom + 6 + pop.offsetHeight > innerHeight ? Math.max(8, at.top - pop.offsetHeight - 6) : at.bottom + 6}px`
@@ -897,15 +892,15 @@ const acts = {
     card.scrollIntoView({ block: 'start' })
   },
   'goto-item': (el) => gotoCard(el.dataset.path, `[data-item="${CSS.escape(el.dataset.id)}"]`),
-  // La question s'ancre là où le constat est affiché, et emporte son texte pour que la session sache de quoi on parle
+  // The question anchors where the finding is shown, and carries its text so the session knows what it is about
   'ask-finding': (el) => {
     const finding = S.data.findings.find((item) => item.id === el.closest('[data-finding]').dataset.finding)
     markSeen(finding.id)
-    askAbout(el, finding, `Constat de la review de code (${finding.path}${finding.line ? `:${finding.line}` : ''}) : ${finding.body}\n\nVérifié dans le code : ${finding.proof ?? ''}`)
+    askAbout(el, finding, t('excerpt.finding', { place: `${finding.path}${finding.line ? `:${finding.line}` : ''}`, body: finding.body, proof: finding.proof ?? '' }))
   },
   'ask-explain': (el) => {
     const item = S.data.explains[+el.closest('[data-explain]').dataset.explain]
-    askAbout(el, item, `Explication « Pour comprendre » (${item.path}${item.line ? `:${item.line}` : ''}) : ${item.body}\n\nCas d'usage : ${item.useCase ?? ''}`)
+    askAbout(el, item, t('excerpt.explain', { place: `${item.path}${item.line ? `:${item.line}` : ''}`, body: item.body, useCase: item.useCase ?? '' }))
   },
   'edit-config': () => {
     S.editConfig = true
@@ -936,7 +931,7 @@ const acts = {
   'code-review': async (el) => {
     const form = el.closest('form')
     const choice = { command: form.elements.command.value, model: form.elements.model.value, effort: form.elements.effort.value }
-    if (!choice.command || !choice.model || !choice.effort) return toast('Choisis la commande, le modèle et l’effort avant de lancer la review.')
+    if (!choice.command || !choice.model || !choice.effort) return toast(t('launch.missing'))
     localStorage.setItem('prr:command', choice.command)
     localStorage.setItem('prr:model', choice.model)
     localStorage.setItem('prr:effort', choice.effort)
@@ -945,7 +940,7 @@ const acts = {
       renderReviewing()
       renderFab()
     } catch (err) {
-      return toast(`Envoi impossible : ${err.message}`)
+      return toast(t('error.send', { error: err.message }))
     }
     showHome()
   },
@@ -994,7 +989,7 @@ const acts = {
   replay: (el) => {
     const figure = el.closest('.dg')
     figure.classList.remove('play')
-    void figure.offsetWidth // relance l'animation
+    void figure.offsetWidth // restarts the animation
     figure.classList.add('play')
   },
   regen: () => finish(true),
@@ -1015,7 +1010,7 @@ main.addEventListener('submit', async (event) => {
   try {
     await api('/api/items', { id: item.id, followup: text })
   } catch (err) {
-    return toast(`Envoi impossible : ${err.message}`)
+    return toast(t('error.send', { error: err.message }))
   }
   ;(item.turns ??= []).push({ q: text })
   refresh(item.anchor)
@@ -1038,7 +1033,7 @@ $('#cell-pop').addEventListener('click', (event) => {
   acts['goto-file'](button)
 })
 
-// Largeur de la barre latérale : à la souris, au clavier (flèches), mémorisée ; double-clic pour rétablir
+// Sidebar width: by mouse, by keyboard (arrows), remembered; double-click to reset
 {
   const handle = $('#resize')
   const setSide = (px) => {
@@ -1103,14 +1098,14 @@ addEventListener('keydown', (event) => {
   }
 })
 
-// ---------- Brouillon et publication ----------
+// ---------- Draft and publishing ----------
 
-// Consignes libres pour la rédaction du brouillon, gardées d'un écran à l'autre
+// Free-form instructions for writing the draft, kept from one screen to the next
 const instructionsKey = () => `prr:instructions:${S.data.pr.url}`
-const instructionsHtml = () => `<label class="fld instr"><span>Instructions pour le brouillon (facultatif)</span>
-  <textarea name="instructions" rows="2" placeholder="Par exemple : en anglais, ton plus direct, regroupe les nitpicks, marque le test du bus comme bloquant.">${esc(localStorage.getItem(instructionsKey()) ?? '')}</textarea></label>`
+const instructionsHtml = () => `<label class="fld instr"><span>${t('draft.instructions')}</span>
+  <textarea name="instructions" rows="2" placeholder="${t('draft.instructionsHint')}">${esc(localStorage.getItem(instructionsKey()) ?? '')}</textarea></label>`
 
-// Ce qui partira sur GitHub : les remarques de l'utilisateur et les constats qu'il a gardés
+// What will go to GitHub: the user's remarks and the findings they kept
 function recapHtml() {
   const remarks = openItems().filter((item) => item.kind === 'remark')
   const kept = S.data.findings.filter((item) => S.data.state.findings[item.id] === 'keep')
@@ -1118,39 +1113,39 @@ function recapHtml() {
   const row = (place, text, button) => `<li><div><p class="where">${place}</p><div class="body">${md(text)}</div></div>${button}</li>`
   const list = (title, rows, empty) => `<h3>${title}</h3>${rows.length ? `<ul class="rows">${rows.join('')}</ul>` : `<p class="prose muted">${empty}</p>`}`
   return `${list(
-    `Tes remarques (${remarks.length})`,
+    t('recap.remarks', { count: remarks.length }),
     remarks.map((item) =>
       row(
-        item.anchor.type === 'general' ? 'Remarque générale' : `${esc(item.anchor.path)}${where(item.anchor) ? ` · ${where(item.anchor)}` : ''}`,
+        item.anchor.type === 'general' ? t('recap.general') : `${esc(item.anchor.path)}${where(item.anchor) ? ` · ${where(item.anchor)}` : ''}`,
         item.text,
-        item.anchor.path ? `<button class="btn" type="button" data-act="goto-item" data-path="${esc(item.anchor.path)}" data-id="${esc(item.id)}">Voir ${I.right}</button>` : '',
+        item.anchor.path ? `<button class="btn" type="button" data-act="goto-item" data-path="${esc(item.anchor.path)}" data-id="${esc(item.id)}">${t('view')} ${I.right}</button>` : '',
       ),
     ),
-    'Aucune remarque notée.',
+    t('recap.noRemarks'),
   )}
   ${list(
-    `Constats gardés (${kept.length})`,
-    kept.map((item) => row(`${esc(item.path)}${item.line ? ` · L${esc(item.line)}` : ''}`, item.body, `<button class="btn" type="button" data-act="goto-finding" data-id="${esc(item.id)}">Voir ${I.right}</button>`)),
-    'Aucun constat gardé.',
+    t('recap.findings', { count: kept.length }),
+    kept.map((item) => row(`${esc(item.path)}${item.line ? ` · L${esc(item.line)}` : ''}`, item.body, `<button class="btn" type="button" data-act="goto-finding" data-id="${esc(item.id)}">${t('view')} ${I.right}</button>`)),
+    t('recap.noFindings'),
   )}
-  ${undecided ? `<p class="prose err">${plural(undecided, 'constat')} de la review de code ${undecided > 1 ? 'ne sont' : 'n’est'} ni gardé${undecided > 1 ? 's' : ''} ni écarté${undecided > 1 ? 's' : ''} : ${undecided > 1 ? 'ils ne partiront' : 'il ne partira'} pas.</p>` : ''}`
+  ${undecided ? `<p class="prose err">${plural('recap.undecided', undecided)}</p>` : ''}`
 }
 
 async function finish(again) {
   const draft = S.data.state.draft
-  // Avant d'envoyer quoi que ce soit à la session, on montre ce qui est gardé
+  // Before sending anything to the session, show what is kept
   if (draft.status === 'none' && !again) {
     remember({ view: 'draft' })
     S.view = 'draft'
     renderGroups()
     const left = S.data.files.filter((file) => !viewed(file.path)).length
     scrollTo(0, 0)
-    return (main.innerHTML = `<section class="draft"><div class="bar-top"><button class="btn" type="button" data-act="back">${I.left} Revenir à la review</button></div>
-      <h2>Ce qui part dans la review</h2>
-      <p class="prose">Claude reformule ces éléments au format Conventional Comments, puis tu relis le brouillon. Rien ne part sur GitHub avant ta validation.${left ? ` Il reste ${plural(left, 'fichier')} à relire.` : ''}</p>
+    return (main.innerHTML = `<section class="draft"><div class="bar-top"><button class="btn" type="button" data-act="back">${I.left} ${t('draft.back')}</button></div>
+      <h2>${t('draft.recapTitle')}</h2>
+      <p class="prose">${t('draft.recapIntro')}${left ? ` ${plural('draft.left', left)}` : ''}</p>
       ${recapHtml()}
       ${instructionsHtml()}
-      <div class="gh-actions"><button class="btn primary" type="button" data-act="regen">Rédiger le brouillon ${I.right}</button></div></section>`)
+      <div class="gh-actions"><button class="btn primary" type="button" data-act="regen">${t('draft.write')} ${I.right}</button></div></section>`)
   }
   if (draft.status === 'none' || again) {
     try {
@@ -1158,7 +1153,7 @@ async function finish(again) {
       localStorage.setItem(instructionsKey(), instructions)
       S.data.state.draft = await api('/api/finish', { instructions })
     } catch (err) {
-      return toast(`Envoi impossible : ${err.message}`)
+      return toast(t('error.send', { error: err.message }))
     }
   }
   showDraft()
@@ -1171,37 +1166,37 @@ function showDraft(publishedUrl) {
   updateFinish()
   const draft = S.data.state.draft
   const left = S.data.files.filter((file) => !viewed(file.path)).length
-  const back = `<div class="bar-top"><button class="btn" type="button" data-act="back">${I.left} Revenir à la review</button></div>`
+  const back = `<div class="bar-top"><button class="btn" type="button" data-act="back">${I.left} ${t('draft.back')}</button></div>`
   scrollTo(0, 0)
   if (publishedUrl)
-    return (main.innerHTML = `<section class="draft">${back}<h2>Review publiée</h2>
-      <div class="done-panel"><p>Elle est en ligne sur GitHub : <a href="${esc(publishedUrl)}" target="_blank" rel="noreferrer">${esc(publishedUrl)}</a></p></div></section>`)
+    return (main.innerHTML = `<section class="draft">${back}<h2>${t('draft.published')}</h2>
+      <div class="done-panel"><p>${t('draft.live')} <a href="${esc(publishedUrl)}" target="_blank" rel="noreferrer">${esc(publishedUrl)}</a></p></div></section>`)
   if (draft.status !== 'ready')
-    return (main.innerHTML = `<section class="draft">${back}<h2>Claude rédige le brouillon</h2>
-      <p class="prose">Tes remarques et les constats gardés sont reformulés au format Conventional Comments. Rien ne part sur GitHub avant ta validation.${left ? ` Il reste ${plural(left, 'fichier')} à relire.` : ''}</p>
-      ${S.session === 'away' || S.session === 'down' ? '<p class="prose err">La session Claude ne répond pas. Relance le skill dans le terminal : ta review est enregistrée et la demande l’attend.</p>' : '<i class="sk block"></i><i class="sk block"></i>'}
+    return (main.innerHTML = `<section class="draft">${back}<h2>${t('draft.writing')}</h2>
+      <p class="prose">${t('draft.writingIntro')}${left ? ` ${plural('draft.left', left)}` : ''}</p>
+      ${S.session === 'away' || S.session === 'down' ? `<p class="prose err">${t('session.silentDraft')}</p>` : '<i class="sk block"></i><i class="sk block"></i>'}
       ${recapHtml()}</section>`)
-  const verdicts = { COMMENT: 'Commenter', APPROVE: 'Approuver', REQUEST_CHANGES: 'Demander des changements' }
-  const label = (anchor) => (anchor.type === 'general' ? 'Remarque générale, ajoutée au message' : `${anchor.path}${where(anchor) ? ` · ${where(anchor)}` : ''}`)
+  const verdicts = { COMMENT: t('verdict.COMMENT'), APPROVE: t('verdict.APPROVE'), REQUEST_CHANGES: t('verdict.REQUEST_CHANGES') }
+  const label = (anchor) => (anchor.type === 'general' ? t('recap.generalDraft') : `${anchor.path}${where(anchor) ? ` · ${where(anchor)}` : ''}`)
   main.innerHTML = `<form class="draft">${back}
-    <h2>Brouillon de la review</h2>
-    <p class="prose">Relis et corrige. La publication poste le tout en une seule review, sous ton compte <strong>${esc(S.data.viewer)}</strong>.</p>
-    <fieldset><legend>Verdict</legend><div class="seg" role="radiogroup">${Object.entries(verdicts)
+    <h2>${t('draft.title')}</h2>
+    <p class="prose">${t('draft.intro', { viewer: esc(S.data.viewer) })}</p>
+    <fieldset><legend>${t('draft.verdict')}</legend><div class="seg" role="radiogroup">${Object.entries(verdicts)
       .map(([value, text]) => `<label><input type="radio" name="verdict" value="${value}" ${draft.verdict === value ? 'checked' : ''} /><span>${text}</span></label>`)
-      .join('')}</div>${draft.suggested ? `<p class="hint">Suggéré par Claude : <b>${verdicts[draft.suggested.verdict]}</b>. ${esc(draft.suggested.reason)}</p>` : ''}</fieldset>
-    <label class="fld"><span>Message de la review</span><textarea name="body" rows="4">${esc(draft.body)}</textarea></label>
-    <h3>${draft.items.length ? plural(draft.items.length, 'commentaire') : 'Aucun commentaire de ligne'}</h3>
+      .join('')}</div>${draft.suggested ? `<p class="hint">${t('draft.suggested', { verdict: verdicts[draft.suggested.verdict] })} ${esc(draft.suggested.reason)}</p>` : ''}</fieldset>
+    <label class="fld"><span>${t('draft.body')}</span><textarea name="body" rows="4">${esc(draft.body)}</textarea></label>
+    <h3>${draft.items.length ? plural('draft.comments', draft.items.length) : t('draft.noComments')}</h3>
     ${draft.items
       .map(
         (item) => `<article class="card d-item" data-id="${esc(item.id)}">
-        <header><span class="where">${esc(label(item.anchor))}</span><span class="sp"></span><label><input type="checkbox" class="keep" ${item.drop ? '' : 'checked'} /> Inclure</label></header>
+        <header><span class="where">${esc(label(item.anchor))}</span><span class="sp"></span><label><input type="checkbox" class="keep" ${item.drop ? '' : 'checked'} /> ${t('draft.include')}</label></header>
         ${item.excerpt ? `<pre class="excerpt">${esc(item.excerpt)}</pre>` : ''}
-        <textarea rows="3" aria-label="Commentaire">${esc(item.body)}</textarea>
-        <p class="orig">Note d’origine : ${esc(item.original)}</p></article>`,
+        <textarea rows="3" aria-label="${t('draft.comment')}">${esc(item.body)}</textarea>
+        <p class="orig">${t('draft.original', { text: esc(item.original) })}</p></article>`,
       )
       .join('')}
     ${instructionsHtml()}
-    <div class="row"><p class="err" role="alert"></p><button class="btn" type="button" data-act="regen">Régénérer avec ces instructions</button><button class="btn primary" type="button" data-act="publish">Publier sur GitHub</button></div>
+    <div class="row"><p class="err" role="alert"></p><button class="btn" type="button" data-act="regen">${t('draft.regen')}</button><button class="btn primary" type="button" data-act="publish">${t('draft.publish')}</button></div>
   </form>`
   let timer
   $('.draft', main).addEventListener('submit', (event) => event.preventDefault())
@@ -1225,7 +1220,7 @@ async function publish(button) {
   const error = $('.err', main)
   error.textContent = ''
   button.disabled = true
-  button.textContent = 'Publication…'
+  button.textContent = t('draft.publishing')
   try {
     await saveDraft()
     const { url } = await api('/api/publish', {})
@@ -1235,17 +1230,17 @@ async function publish(button) {
     S.data.state.draft = { status: 'none' }
     renderFab()
     showDraft(url)
-    // La review est partie et le serveur s'arrête : on ferme l'onglet, ou on le remplace par la review publiée si le navigateur refuse
+    // The review is sent and the server stops: close the tab, or replace it with the published review if the browser refuses
     window.close()
     if (/^https:\/\//.test(url)) setTimeout(() => location.replace(url), 400)
   } catch (err) {
-    error.textContent = `GitHub a refusé la review : ${err.message}`
+    error.textContent = t('draft.refused', { error: err.message })
     button.disabled = false
-    button.textContent = 'Publier sur GitHub'
+    button.textContent = t('draft.publish')
   }
 }
 
-// ---------- Démarrage et évènements du serveur ----------
+// ---------- Startup and server events ----------
 
 function listen() {
   const source = new EventSource(`/api/events?key=${KEY}`)
@@ -1265,13 +1260,13 @@ function listen() {
     renderFab()
     if (S.view === 'home') return showHome()
     if (S.view === 'review') $$('.file', main).forEach((card) => (card.dataset.loaded ? placeInline(card) : updateCounts(card)))
-    toast(`Review de code terminée : ${plural(S.data.findings.length, 'constat')} à voir.`)
+    toast(plural('toast.reviewDone', S.data.findings.length))
   })
   source.addEventListener('draft', (event) => {
     S.data.state.draft = JSON.parse(event.data)
     updateFinish()
     if (S.view === 'draft') showDraft()
-    else toast('Le brouillon de la review est prêt.')
+    else toast(t('toast.draftReady'))
   })
   source.onerror = () => {
     lost = true
@@ -1279,32 +1274,43 @@ function listen() {
   }
   source.onopen = () => {
     if (!lost) return
-    // Serveur relancé : plan et diff ont pu changer. Une saisie en cours n'est pas perdue, elle est dans localStorage.
-    if ($$('.composer textarea', main).some((area) => area.value.trim())) toast('Serveur relancé : recharge la page après ta saisie.')
+    // Server restarted: plan and diff may have changed. Text being typed is not lost, it is in localStorage.
+    if ($$('.composer textarea', main).some((area) => area.value.trim())) toast(t('toast.restarted'))
     else location.reload()
   }
 }
 
+// Static text of index.html: data-i18n fills the text, data-i18n-attr="attr:key,attr:key" fills attributes
+function localize() {
+  document.documentElement.lang = lang
+  $$('[data-i18n]').forEach((el) => (el.textContent = t(el.dataset.i18n)))
+  for (const el of $$('[data-i18n-attr]'))
+    for (const pair of el.dataset.i18nAttr.split(',')) el.setAttribute(pair.split(':')[0], t(pair.split(':')[1]))
+}
+
 async function init() {
+  localize()
   try {
     S.data = await api('/api/review')
   } catch (err) {
-    $('#pr-title').textContent = 'Review indisponible'
-    return (main.innerHTML = `<p class="empty">Review inaccessible (${esc(err.message)}). Ouvre le lien donné par la session, ou relance le skill dans le terminal.</p>`)
+    $('#pr-title').textContent = t('init.unavailable')
+    return (main.innerHTML = `<p class="empty">${t('init.unreachable', { error: esc(err.message) })}</p>`)
   }
   const { pr, repo, files, groups } = S.data
+  // The group the server creates for generated files is the only plan text that is not data
+  for (const group of groups) if (group.id === 'generated') Object.assign(group, { title: t('group.generated.title'), intro: t('group.generated.intro') })
   files.forEach((file, index) => S.files.set(file.path, Object.assign(file, { index })))
   groups.forEach((group, index) => group.files.forEach((ref) => Object.assign(S.files.get(ref.path), { note: ref.note, group: index })))
   $('#pr-link').textContent = `${repo} #${pr.number}`
   $('#pr-link').href = pr.url
   $('#pr-title').textContent = pr.title
-  $('#pr-meta').textContent = `${pr.author} · ${pr.head} vers ${pr.base}`
+  $('#pr-meta').textContent = t('pr.meta', { author: pr.author, head: pr.head, base: pr.base })
   $('#help-btn').innerHTML = I.keys
   setSession(S.data.session)
   $('#reviewing').addEventListener('click', showHome)
   updateFinish()
   const firstOpen = groups.findIndex((group) => group.files.some((file) => !viewed(file.path)))
-  // Une review entamée reprend là où elle en était ; sinon l'accueil.
+  // A review already started resumes where it was; otherwise home.
   if (Object.keys(S.data.state.viewed).length) showGroup(Math.max(firstOpen, 0))
   else showHome()
   updateProgress()

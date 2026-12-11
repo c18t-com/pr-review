@@ -1,60 +1,62 @@
 # pr-review
 
-Skill de review interactive d'une PR GitHub, dans une page locale.
+A skill for interactive review of a GitHub PR, in a local page.
 
-L'agent lit la PR et prépare un parcours de lecture : les fichiers rangés par groupes logiques, avec pour chacun une explication, un cas d'usage et un schéma animé. Tu relis dans le navigateur, tu coches ce qui est relu, tu notes tes remarques et tu poses tes questions, auxquelles l'agent répond dans la page. Tu peux lancer une review de code : chaque constat est vérifié contre le code avant de t'être montré. À la fin, l'agent reformule ce que tu gardes au format [Conventional Comments](https://conventionalcomments.org/) et suggère un verdict. Rien ne part sur GitHub avant ton clic.
+The agent reads the PR and prepares a reading path: the files sorted into logical groups, each with an explanation, a use case and an animated diagram. You review in the browser, tick what is reviewed, write down your remarks and ask your questions, which the agent answers in the page. You can run a code review: each finding is verified against the code before it is shown to you. At the end, the agent rewords what you keep in the [Conventional Comments](https://conventionalcomments.org/) format and suggests a verdict. Nothing goes to GitHub before your click.
 
-## Prérequis
+The page localizes itself from the browser language (English and French shipped, English as fallback), and the agent writes in the language you use with it.
 
-- `node` 20.11 ou plus, sans aucune dépendance à installer
+## Requirements
+
+- `node` 20.11 or later, with no dependency to install
 - `git`
-- [`gh`](https://cli.github.com/), connecté (`gh auth login`)
+- [`gh`](https://cli.github.com/), logged in (`gh auth login`)
 
 ## Installation
 
-Le dépôt est le dossier du skill : `SKILL.md` est à la racine.
+The repository is the skill's folder: `SKILL.md` is at the root.
 
-Avec Claude Code, cloner dans le dossier des skills :
+With Claude Code, clone into the skills folder:
 
 ```sh
 git clone https://github.com/c18t-com/pr-review ~/.claude/skills/pr-review
 ```
 
-Ou cloner ailleurs et lier :
+Or clone elsewhere and link:
 
 ```sh
 git clone https://github.com/c18t-com/pr-review
 ln -s "$PWD/pr-review" ~/.claude/skills/pr-review
 ```
 
-Avec un autre outil, donne `SKILL.md` à l'agent : tout passe par `node server.mjs`, sans rien de propre à Claude Code.
+With another tool, give `SKILL.md` to the agent: everything goes through `node server.mjs`, with nothing specific to Claude Code.
 
-## Utilisation
+## Usage
 
-Depuis un clone du dépôt de la PR, dont `origin` pointe sur GitHub :
+From a clone of the PR's repository, whose `origin` points to GitHub:
 
 ```
 /pr-review 280
 ```
 
-Sans numéro, c'est la PR de la branche courante. La page s'ouvre sur `http://127.0.0.1:<port>/`.
+Without a number, it is the PR of the current branch. The page opens on `http://127.0.0.1:<port>/`.
 
-L'état d'une review (plan, fichiers relus, remarques, brouillon) est gardé dans `~/.local/state/pr-review/<owner>__<repo>__<numéro>/` : relancer le skill reprend où tu en étais.
+The state of a review (plan, reviewed files, remarks, draft) is kept in `~/.local/state/pr-review/<owner>__<repo>__<number>/`: running the skill again resumes where you left off.
 
-## Mise à jour
+## Updating
 
 ```sh
 node ~/.claude/skills/pr-review/server.mjs update
 ```
 
-Le skill se met à jour par `git pull --ff-only` dans son dossier, et refuse s'il contient des modifications locales. À chaque review, il vérifie si une version plus récente existe et l'agent te le signale ; rien ne se met à jour sans toi.
+The skill updates itself with `git pull --ff-only` in its folder, and refuses if it contains local changes. At each review, it checks whether a newer version exists and the agent tells you; nothing updates without you.
 
-## Réglages de la review de code
+## Code review settings
 
-Au premier lancement, la page demande quelles commandes de review, quels modèles et quels niveaux d'effort proposer, puis enregistre le fichier :
+On first launch, the page asks which review commands, models and effort levels to offer, then saves the file:
 
-- `~/.config/pr-review/config.json` pour soi ;
-- `.pr-review.json` à la racine du dépôt pour l'équipe, à committer. Il passe avant le réglage personnel.
+- `~/.config/pr-review/config.json` for yourself;
+- `.pr-review.json` at the repository root for the team, to be committed. It takes precedence over the personal setting.
 
 ```json
 {
@@ -64,18 +66,18 @@ Au premier lancement, la page demande quelles commandes de review, quels modèle
 }
 ```
 
-## Ce que fait le serveur, ce que fait l'agent
+## What the server does, what the agent does
 
-Le serveur fait tout ce qui se calcule, pour que le résultat ne dépende pas du modèle : diff, repérage des fichiers générés, numéros de ligne à partir du texte d'une ligne, validation du plan, des constats et du brouillon, publication sur GitHub. Il refuse ce qui est incomplet et dit quoi corriger.
+The server does everything that can be computed, so that the result does not depend on the model: diff, detection of generated files, line numbers from the text of a line, validation of the plan, the findings and the draft, publication to GitHub. It refuses whatever is incomplete and says what to fix.
 
-L'agent écrit ce qui demande de comprendre le code : le découpage en groupes, les explications, les réponses, la vérification des constats, la reformulation. `SKILL.md` lui dit comment.
+The agent writes what requires understanding the code: the split into groups, the explanations, the answers, the verification of findings, the rewording. `SKILL.md` tells it how.
 
-Le serveur n'écoute que sur `127.0.0.1` et s'arrête après 30 minutes sans agent à l'écoute. La page n'est servie qu'avec la clé contenue dans le lien que donne l'agent, et l'état d'une review n'est lisible que par ton utilisateur.
+The server only listens on `127.0.0.1` and stops after 30 minutes without an agent listening. The page is only served with the key contained in the link the agent gives, and the state of a review is readable only by your user.
 
-## Développement
+## Development
 
 ```sh
 node --test test.mjs
 ```
 
-`ui/hljs.min.js` est [highlight.js](https://highlightjs.org/) 11.11.1, sous licence BSD-3-Clause.
+`ui/hljs.min.js` is [highlight.js](https://highlightjs.org/) 11.11.1, under the BSD-3-Clause license.
