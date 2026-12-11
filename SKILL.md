@@ -83,7 +83,7 @@ Le texte accepte `code`, `**gras**`, les blocs de code et les paragraphes. Pas d
 
 ### `question`
 
-Réponds à partir du code (`anchor` et `excerpt` disent où), pas de mémoire. Quand `excerpt` commence par « Constat de la review de code », la question porte sur ce constat : relis le code qu'il vise avant de répondre, et dis-le si la question le remet en cause. Court et direct, avec un cas d'usage concret quand la question porte sur le fonctionnement du code.
+Réponds à partir du code (`anchor` et `excerpt` disent où), pas de mémoire. Quand `excerpt` commence par « Constat de la review de code » ou par « Explication « Pour comprendre » », la question porte sur ce constat ou sur cette explication : relis le code visé avant de répondre, et dis-le si la question les remet en cause. Court et direct, avec un cas d'usage concret quand la question porte sur le fonctionnement du code.
 
 ### `review` : la review de code
 

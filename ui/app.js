@@ -549,10 +549,19 @@ const playOnSight = new IntersectionObserver((entries) => entries.forEach((entry
 const watchDiagrams = (root) => $$('.dg:not(.play)', root).forEach((el) => playOnSight.observe(el))
 
 // Aide à la lecture : jamais envoyée sur GitHub.
+// Question sur une carte (constat, explication) : ancrée là où la carte est affichée, avec son texte pour contexte
+function askAbout(el, item, excerpt) {
+  const box = el.closest('.inl')
+  const anchor = box.matches('.fa') ? { type: 'file', path: item.path } : { type: 'line', path: item.path, side: item.side, line: item.line }
+  openComposer(box, anchor, { kind: 'question', excerpt })
+  $('textarea', box).focus()
+}
+
 const explainCard = (item) =>
-  h(`<article class="card explain"><header><span class="tag">Pour comprendre</span><span class="where">L${esc(item.line)}</span></header>
+  h(`<article class="card explain" data-explain="${S.data.explains.indexOf(item)}"><header><span class="tag">Pour comprendre</span><span class="where">L${esc(item.line)}</span></header>
     <div class="body">${md(item.body)}</div>
-    ${item.useCase ? `<div class="uc"><p class="by"><b>Cas d’usage</b></p><div class="body">${md(item.useCase)}</div>${diagramsHtml(item)}</div>` : ''}</article>`)
+    ${item.useCase ? `<div class="uc"><p class="by"><b>Cas d’usage</b></p><div class="body">${md(item.useCase)}</div>${diagramsHtml(item)}</div>` : ''}
+    <div class="acts"><button class="btn" type="button" data-act="ask-explain">Poser une question</button></div></article>`)
 
 function findingCard(finding) {
   const decision = S.data.state.findings[finding.id]
@@ -763,13 +772,13 @@ const acts = {
   'goto-finding': (el) => gotoFinding(el.dataset.id),
   'goto-item': (el) => gotoCard(el.dataset.path, `[data-item="${CSS.escape(el.dataset.id)}"]`),
   // La question s'ancre là où le constat est affiché, et emporte son texte pour que la session sache de quoi on parle
-  'ask-finding': (el, card) => {
+  'ask-finding': (el) => {
     const finding = S.data.findings.find((item) => item.id === el.closest('[data-finding]').dataset.finding)
-    const box = el.closest('.inl')
-    const anchor = box.matches('.fa') ? { type: 'file', path: finding.path } : { type: 'line', path: finding.path, side: finding.side, line: finding.line }
-    const excerpt = `Constat de la review de code (${finding.path}${finding.line ? `:${finding.line}` : ''}) : ${finding.body}\n\nVérifié dans le code : ${finding.proof ?? ''}`
-    openComposer(box, anchor, { kind: 'question', excerpt })
-    $('textarea', box).focus()
+    askAbout(el, finding, `Constat de la review de code (${finding.path}${finding.line ? `:${finding.line}` : ''}) : ${finding.body}\n\nVérifié dans le code : ${finding.proof ?? ''}`)
+  },
+  'ask-explain': (el) => {
+    const item = S.data.explains[+el.closest('[data-explain]').dataset.explain]
+    askAbout(el, item, `Explication « Pour comprendre » (${item.path}${item.line ? `:${item.line}` : ''}) : ${item.body}\n\nCas d'usage : ${item.useCase ?? ''}`)
   },
   'edit-config': () => {
     S.editConfig = true
