@@ -114,12 +114,12 @@ function renderFab() {
   $('#fab').hidden = !list.length
   if (!list.length) $('#fab-list').hidePopover()
   $('#fab-btn').textContent = `Constats · ${done} vu${done > 1 ? 's' : ''} sur ${list.length}`
-  const state = { keep: 'gardé', dismiss: 'écarté' }
+  const state = { keep: 'Gardé pour la review', dismiss: 'Écarté' }
   const top = $('#fab-list').scrollTop
   $('#fab-list').innerHTML = `<p class="head">${done} vu${done > 1 ? 's' : ''} sur ${list.length}</p><ul>${list
     .map((item) => {
-      const decision = state[S.data.state.findings[item.id]]
-      return `<li><button type="button" data-id="${esc(item.id)}" class="${seen.has(item.id) ? 'seen' : ''}" ${item.id === S.lastFinding ? 'aria-current="true"' : ''}><span class="where">${seen.has(item.id) ? `${I.check}<span class="sr">vu</span> ` : ''}${esc(split2(item.path)[1])}${item.line ? ` · L${esc(item.line)}` : ''}${decision ? ` · ${decision}` : ''}</span><span class="what">${esc(item.body)}</span></button></li>`
+      const decision = S.data.state.findings[item.id]
+      return `<li><button type="button" data-id="${esc(item.id)}" class="${seen.has(item.id) ? 'seen' : ''}" ${item.id === S.lastFinding ? 'aria-current="true"' : ''}><span class="where">${seen.has(item.id) ? `${I.check}<span class="sr">vu</span> ` : ''}${esc(split2(item.path)[1])}${item.line ? ` · L${esc(item.line)}` : ''}</span><span class="what">${esc(item.body)}</span><span class="pill ${decision ?? 'todo'}">${state[decision] ?? 'À trancher'}</span></button></li>`
     })
     .join('')}</ul>`
   $('#fab-list').scrollTop = top
