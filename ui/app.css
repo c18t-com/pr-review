@@ -1673,6 +1673,41 @@ input[type='text']::placeholder {
   color: var(--muted);
   font-size: 0.8125rem;
 }
+.check .refs {
+  margin: 0.25rem 0.75rem 0 2rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.check .refs summary {
+  display: inline-flex;
+  padding: 0;
+  color: var(--muted);
+}
+.check .refs summary:hover {
+  background: none;
+  color: var(--accent);
+}
+.check .refs summary::before {
+  align-self: center;
+  margin-top: 0;
+}
+.check .refs ul {
+  margin: 0.25rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.rows .refs li {
+  display: block;
+  padding: 0;
+  border: 0;
+}
+.check .refs summary {
+  align-items: center;
+  min-height: 1.5rem;
+}
 .check .acts {
   display: flex;
   flex-wrap: wrap;

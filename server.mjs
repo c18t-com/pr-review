@@ -183,6 +183,18 @@ export function resolveAnchor(patch, item) {
 }
 
 const LABEL_MAX = 30
+// A proof is read by a person: where it was read goes in refs, which the page keeps out of the way
+const checkErrors = (check) => [
+  ...['claim', 'proof'].filter((field) => !String(check[field] ?? '').trim()).map((field) => `${field} missing`),
+  !CHECK_VERDICTS.includes(check.verdict) && `verdict must be ${CHECK_VERDICTS.join(', ')}`,
+  /[\w\]\/-]\.[A-Za-z]+:\d/.test(String(check.proof ?? '')) && 'proof quotes a file and its lines: say it in plain words and move the locations to refs',
+  (String(check.proof ?? '').match(/`[^`]+`/g) ?? []).length > PROOF_CODE_MAX && `proof has more than ${PROOF_CODE_MAX} code identifiers: describe what the code does, refs carries the names`,
+  String(check.proof ?? '').length > PROOF_MAX && `proof is longer than ${PROOF_MAX} characters: two or three plain sentences`,
+  (!Array.isArray(check.refs) || check.refs.some((ref) => !String(ref ?? '').trim())) && 'refs must be a list of locations ("path:lines") or test names',
+  check.verdict === 'proven' && !check.refs?.length && 'refs missing: a proven check says where it was read',
+].filter(Boolean)
+const PROOF_CODE_MAX = 2
+const PROOF_MAX = 400
 const USE_CASE_FIELDS = ['situation', 'before', 'after']
 const CHECK_VERDICTS = ['proven', 'unproven', 'contradicted']
 const SUMMARY_MAX = 500
@@ -216,10 +228,7 @@ export function loadPlan(plan, files, patches = new Map()) {
     checkDiagrams(group, where)
     // The use case is a claim about behaviour: the plan says what the code and the tests prove of it
     if (!group.checks?.length) errors.push(`${where}: checks missing, state what the use case claims and whether the code proves it`)
-    for (const [at, check] of (group.checks ?? []).entries()) {
-      for (const field of ['claim', 'proof']) if (!text(check[field])) errors.push(`${where}: check ${at + 1}: ${field} missing`)
-      if (!CHECK_VERDICTS.includes(check.verdict)) errors.push(`${where}: check ${at + 1}: verdict must be ${CHECK_VERDICTS.join(', ')}`)
-    }
+    for (const [at, check] of (group.checks ?? []).entries()) for (const problem of checkErrors(check)) errors.push(`${where}: check ${at + 1}: ${problem}`)
     return {
       id: text(group.id) || `g${index}`,
       title: text(group.title),
@@ -560,8 +569,8 @@ function serve(dir, { open = true } = {}) {
       const group = plan.groups.find((candidate) => candidate.id === item?.anchor.group)
       const check = group?.checks[item.anchor.check]
       if (!check) throw Object.assign(new Error(`Question ${body.id} is not about a behaviour check.`), { code: 404 })
-      const next = { claim: String(body.claim ?? check.claim).trim(), verdict: body.verdict, proof: String(body.proof ?? '').trim() }
-      const errors = [!next.claim && 'claim missing', !next.proof && 'proof missing', !CHECK_VERDICTS.includes(next.verdict) && `verdict must be ${CHECK_VERDICTS.join(', ')}`].filter(Boolean)
+      const next = { claim: String(body.claim ?? check.claim).trim(), verdict: body.verdict, proof: String(body.proof ?? '').trim(), refs: body.refs }
+      const errors = checkErrors(next)
       if (errors.length) throw refuse(errors)
       Object.assign(check, next)
       // plan.json keeps the revision, so a restart does not bring the old verdict back
@@ -818,7 +827,7 @@ async function main([command, ...args]) {
       remark: (event) => `remark ${event.id}: turn the whole discussion (history) into one remark for the PR author, see 'The remark' in SKILL.md, then: ${self} remark ${dir} ${event.id}  (remark on stdin)`,
       question: (event) =>
         event.anchor?.check != null
-          ? `question ${event.id}${event.history ? ' (follow-up, see history)' : ''} about a behaviour check (excerpt: its claim and proof): verify in the whole code base what the user says, see 'question' in SKILL.md. If the verdict or the proof changes, first: ${self} recheck ${dir} ${event.id}  ({"verdict","proof"} as JSON on stdin). Then answer: ${self} answer ${dir} ${event.id}  (answer on stdin)`
+          ? `question ${event.id}${event.history ? ' (follow-up, see history)' : ''} about a behaviour check (excerpt: its claim and proof): verify in the whole code base what the user says, see 'question' in SKILL.md. If the verdict or the proof changes, first: ${self} recheck ${dir} ${event.id}  ({"verdict","proof","refs"} as JSON on stdin). Then answer: ${self} answer ${dir} ${event.id}  (answer on stdin)`
           : `question ${event.id}${event.history ? ' (follow-up in a discussion, see history)' : ''}: answer from the code, with a concrete use case, then: ${self} answer ${dir} ${event.id}  (answer on stdin)`,
       review: (event) => `review: have PR ${event.pr} reviewed by the ${event.command} command, with the ${event.model} model and ${event.effort} effort, without posting or fixing anything. If you cannot honour these three choices, send {"error":"…"} to findings.${event.known?.length ? ` ${event.known.length} finding(s) are already in the page (known): send only the new ones.` : ''} Challenge each finding against the existing code, then: ${self} findings ${dir}  (JSON on stdin, see SKILL.md "The code review")`,
       finish: (event) => `finish: rewrite the ${event.items.length} item(s) as Conventional Comments${event.instructions ? ', following `instructions` (the user\'s guidance for this draft)' : ''}, then: ${self} draft ${dir}  (JSON on stdin, see SKILL.md "The draft")`,

@@ -70,7 +70,7 @@ test('pairRows puts deletions and additions side by side', () => {
   ])
 })
 
-const GROUP = { title: 'A', intro: 'i', useCase: { situation: 's', before: 'b', after: 'a' }, diagrams: [{ actors: ['X', 'Y'], steps: [{ from: 'X', to: 'Y', label: 'go' }] }], checks: [{ claim: 'c', verdict: 'proven', proof: 'p' }] }
+const GROUP = { title: 'A', intro: 'i', useCase: { situation: 's', before: 'b', after: 'a' }, diagrams: [{ actors: ['X', 'Y'], steps: [{ from: 'X', to: 'Y', label: 'go' }] }], checks: [{ claim: 'c', verdict: 'proven', proof: 'p', refs: ['a.go:1'] }] }
 
 test('loadPlan accepts a complete plan and files generated files on its own', () => {
   const files = splitPatch(PATCH)
@@ -89,8 +89,8 @@ test('loadPlan refuses an incomplete plan, whoever wrote it', () => {
   const { errors } = loadPlan(bad, files, patches)
   for (const part of ['summary missing', 'intro missing', 'useCase.situation missing', 'useCase.after missing', '1 actor(s)', '31 characters', 'actor "Z"', '"nope.go" is not in the PR', 'already in another group', 'files without a group: src/été.go, new name.txt, img.png', 'findings', 'explanation 1 (src/été.go): useCase missing', 'match "absent" not found', 'checks missing'])
     assert.ok(errors.some((line) => line.includes(part)), part)
-  const vague = loadPlan({ summary: 's', groups: [{ ...GROUP, useCase: 'one text', checks: [{ claim: 'c', verdict: 'fine' }], files: ['gone.md'] }] }, files, patches).errors
-  for (const part of ['useCase is now an object', 'check 1: proof missing', 'check 1: verdict must be proven, unproven, contradicted']) assert.ok(vague.some((line) => line.includes(part)), part)
+  const vague = loadPlan({ summary: 's', groups: [{ ...GROUP, useCase: 'one text', checks: [{ claim: 'c', verdict: 'fine' }, { claim: 'c', verdict: 'proven', proof: 'see `a.go:12`', refs: [] }, { claim: 'c', verdict: 'unproven', proof: '`a` calls `b` then `c`', refs: [] }], files: ['gone.md'] }] }, files, patches).errors
+  for (const part of ['useCase is now an object', 'check 1: proof missing', 'check 1: verdict must be proven, unproven, contradicted', 'check 1: refs must be a list', 'check 2: proof quotes a file', 'check 2: refs missing', 'check 3: proof has more than 2 code identifiers']) assert.ok(vague.some((line) => line.includes(part)), part)
 })
 
 test('resolveAnchor finds the line by its text, preferably a changed one', () => {

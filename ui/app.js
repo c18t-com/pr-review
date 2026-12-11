@@ -329,7 +329,7 @@ const checkPill = (check) => `<span class="pill ${esc(check.verdict)}">${t(`chec
 // What needs a look comes first and open; what is proven folds to its claim, the proof one click away
 const CHECK_ORDER = ['contradicted', 'unproven', 'proven']
 const checkHtml = (check, at) =>
-  `<li class="check"><details ${check.verdict === 'proven' ? '' : 'open'}><summary>${checkPill(check)}<span>${inline(check.claim)}</span></summary><div class="body proof">${md(check.proof)}</div><p class="acts"><button class="link" type="button" data-act="check-discuss" data-at="${at}">${t('check.discuss')}</button>${check.verdict === 'proven' ? '' : `<button class="link" type="button" data-act="check-remark" data-at="${at}">${t('check.toRemark')}</button>`}</p></details><div class="inl" data-check="${at}"></div></li>`
+  `<li class="check"><details ${check.verdict === 'proven' ? '' : 'open'}><summary>${checkPill(check)}<span>${inline(check.claim)}</span></summary><div class="body proof">${md(check.proof)}</div>${check.refs?.length ? `<details class="refs"><summary>${plural('check.refs', check.refs.length)}</summary><ul>${check.refs.map((ref) => `<li>${esc(ref)}</li>`).join('')}</ul></details>` : ''}<p class="acts"><button class="link" type="button" data-act="check-discuss" data-at="${at}">${t('check.discuss')}</button>${check.verdict === 'proven' ? '' : `<button class="link" type="button" data-act="check-remark" data-at="${at}">${t('check.toRemark')}</button>`}</p></details><div class="inl" data-check="${at}"></div></li>`
 const checksHtml = (group) =>
   group.checks?.length
     ? `<section class="part checks"><h3>${t('checks.title')}</h3><ul class="rows">${group.checks
@@ -1020,7 +1020,7 @@ const acts = {
     const box = $('.inl', el.closest('li'))
     // one discussion per check: the button goes back to it when it exists
     if ($('.card textarea', box)) return $('.card textarea', box).focus()
-    openComposer(box, { type: 'general', group: group.id, check: +el.dataset.at }, { kind: 'question', excerpt: `${check.claim}\n\n${check.proof}` })
+    openComposer(box, { type: 'general', group: group.id, check: +el.dataset.at }, { kind: 'question', excerpt: `${check.claim}\n\n${check.proof}\n\n${(check.refs ?? []).join('\n')}` })
     $('.composer textarea', box).focus()
   },
   'check-remark': (el) => {
