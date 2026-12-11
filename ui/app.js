@@ -286,14 +286,17 @@ function showGroup(index) {
     <header class="gh">
       <h2>${badge(index)} ${esc(group.title)}</h2>
       <div class="prose">${md(group.intro)}</div>
-      ${group.useCase ? `<aside class="usecase"><header><span class="tag">${t('usecase')}</span></header><div class="body">${md(group.useCase)}</div>${diagramsHtml(group)}${checksHtml(group)}</aside>` : ''}
-      <div class="gh-actions">
+    </header>
+    ${group.useCase ? `<section class="part usecase"><h3>${t('usecase')}</h3>${useCaseHtml(group.useCase)}${diagramsHtml(group)}</section>` : ''}
+    ${checksHtml(group)}
+    <section class="part">
+      <div class="part-head"><h3>${plural('files', group.files.length)}</h3><div class="gh-actions">
         <button class="btn" type="button" data-act="general">${I.comment} ${t('group.general')}</button>
         <button class="btn" type="button" data-act="all">${I.check} <span></span></button>
         <button class="btn" type="button" data-act="fold">${I.expand} <span></span></button>
-      </div>
+      </div></div>
       <div class="inl general"></div>
-    </header>
+    </section>
     ${group.files.map((ref) => cardHtml(S.files.get(ref.path), viewed(ref.path) || group.collapsed)).join('')}
     <footer class="gf">${
       next
@@ -317,6 +320,10 @@ function markGroupViewed() {
   if (rest.length) setViewed(rest, true)
 }
 
+// A use case: the situation, then what happened before and what happens after, side by side
+const useCaseHtml = (useCase) =>
+  `<div class="body">${md(useCase.situation)}</div><dl class="ba"><div class="was"><dt>${t('usecase.before')}</dt><dd>${md(useCase.before)}</dd></div><div class="now"><dt>${t('usecase.after')}</dt><dd>${md(useCase.after)}</dd></div></dl>`
+
 // Behaviour checks: one line per claim of the use case, the ones that do not hold can become a remark
 const checkPill = (check) => `<span class="pill ${esc(check.verdict)}">${t(`check.${check.verdict}`)}</span>`
 // What needs a look comes first and open; what is proven folds to its claim, the proof one click away
@@ -325,7 +332,7 @@ const checkHtml = (check, at) =>
   `<li class="check"><details ${check.verdict === 'proven' ? '' : 'open'}><summary>${checkPill(check)}<span>${inline(check.claim)}</span></summary><div class="body proof">${md(check.proof)}</div><p class="acts"><button class="link" type="button" data-act="check-discuss" data-at="${at}">${t('check.discuss')}</button>${check.verdict === 'proven' ? '' : `<button class="link" type="button" data-act="check-remark" data-at="${at}">${t('check.toRemark')}</button>`}</p></details><div class="inl" data-check="${at}"></div></li>`
 const checksHtml = (group) =>
   group.checks?.length
-    ? `<section class="checks"><p class="tag">${t('checks.title')}</p><ul class="rows">${group.checks
+    ? `<section class="part checks"><h3>${t('checks.title')}</h3><ul class="rows">${group.checks
         .map((check, at) => [check, at])
         .sort(([one], [two]) => CHECK_ORDER.indexOf(one.verdict) - CHECK_ORDER.indexOf(two.verdict))
         .map(([check, at]) => checkHtml(check, at))

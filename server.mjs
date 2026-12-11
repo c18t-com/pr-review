@@ -183,6 +183,7 @@ export function resolveAnchor(patch, item) {
 }
 
 const LABEL_MAX = 30
+const USE_CASE_FIELDS = ['situation', 'before', 'after']
 const CHECK_VERDICTS = ['proven', 'unproven', 'contradicted']
 const SUMMARY_MAX = 500
 export function loadPlan(plan, files, patches = new Map()) {
@@ -207,7 +208,10 @@ export function loadPlan(plan, files, patches = new Map()) {
   }
   const groups = (plan.groups ?? []).map((group, index) => {
     const where = `group ${index + 1} (${text(group.title) || 'untitled'})`
-    for (const field of ['title', 'intro', 'useCase']) if (!text(group[field])) errors.push(`${where}: ${field} missing`)
+    for (const field of ['title', 'intro']) if (!text(group[field])) errors.push(`${where}: ${field} missing`)
+    // Three fields, not one text: the page lays them out without guessing where one ends
+    if (typeof group.useCase === 'string') errors.push(`${where}: useCase is now an object {"situation", "before", "after"}, split the text into these three fields`)
+    else for (const field of USE_CASE_FIELDS) if (!text(group.useCase?.[field])) errors.push(`${where}: useCase.${field} missing`)
     if (!group.diagrams?.length) errors.push(`${where}: diagrams missing, the use case needs at least one diagram`)
     checkDiagrams(group, where)
     // The use case is a claim about behaviour: the plan says what the code and the tests prove of it
@@ -220,7 +224,7 @@ export function loadPlan(plan, files, patches = new Map()) {
       id: text(group.id) || `g${index}`,
       title: text(group.title),
       intro: text(group.intro),
-      useCase: text(group.useCase),
+      useCase: Object.fromEntries(USE_CASE_FIELDS.map((field) => [field, text(group.useCase?.[field])])),
       diagrams: group.diagrams ?? [],
       checks: group.checks ?? [],
       collapsed: false,
@@ -240,7 +244,7 @@ export function loadPlan(plan, files, patches = new Map()) {
   const missing = files.filter((file) => !file.generated && !seen.has(file.path))
   if (missing.length) errors.push(`files without a group: ${missing.map((file) => file.path).join(', ')}`)
   if (generated.length)
-    groups.push({ id: 'generated', title: 'Generated files', intro: 'Tool-produced files, detected automatically. Nothing to review line by line.', useCase: '', diagrams: [], collapsed: true, files: generated.map((file) => ({ path: file.path })) })
+    groups.push({ id: 'generated', title: 'Generated files', intro: 'Tool-produced files, detected automatically. Nothing to review line by line.', useCase: null, diagrams: [], collapsed: true, files: generated.map((file) => ({ path: file.path })) })
   if (plan.findings?.length) errors.push('findings does not belong in the plan: findings come from the code review')
   const explains = (plan.explains ?? []).flatMap((item, index) => {
     const where = `explanation ${index + 1} (${item.path ?? 'no path'})`
