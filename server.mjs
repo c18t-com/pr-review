@@ -183,6 +183,7 @@ export function resolveAnchor(patch, item) {
 }
 
 const LABEL_MAX = 30
+const SUMMARY_MAX = 500
 export function loadPlan(plan, files, patches = new Map()) {
   const byPath = new Map(files.map((file) => [file.path, file]))
   const seen = new Set()
@@ -242,7 +243,10 @@ export function loadPlan(plan, files, patches = new Map()) {
     if (!anchor) return errors.push(`${where} : ${item.match ? `match « ${item.match} » introuvable dans le diff` : 'match manquant (le texte exact d\'une ligne du diff)'}`) && []
     return [{ side: 'RIGHT', ...item, ...anchor }]
   })
-  return { groups: groups.filter((group) => group.files.length), explains, errors, warnings }
+  const summary = text(plan.summary)
+  if (!summary) errors.push('summary manquant : ce que fait la PR, en deux ou trois phrases')
+  else if (summary.length > SUMMARY_MAX) errors.push(`summary de ${summary.length} caractères, ${SUMMARY_MAX} au plus`)
+  return { summary, groups: groups.filter((group) => group.files.length), explains, errors, warnings }
 }
 
 const COMMENT_FORMAT = /^(praise|nitpick|suggestion|issue|todo|question|thought|chore|note)( \((blocking|non-blocking|if-minor)(, ?(blocking|non-blocking|if-minor))*\))?: \S/
@@ -347,6 +351,7 @@ function serve(dir, { open = true } = {}) {
     pr: meta.pr,
     viewer: meta.viewer,
     files: meta.files,
+    summary: plan.summary,
     groups: plan.groups,
     findings: justified(),
     review: state.review,

@@ -33,6 +33,7 @@ Lis le diff avec `git diff <mergeBase> <headSha> -- <chemins>`. Les fichiers mar
 
 ```json
 {
+  "summary": "Ce que fait la PR, en deux ou trois phrases : le problème, ce qui change pour l'utilisateur ou le système.",
   "groups": [
     {
       "id": "solde",

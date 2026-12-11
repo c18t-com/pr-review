@@ -75,7 +75,7 @@ test('loadPlan accepte un plan complet et range les générés d\'office', () =>
   const files = splitPatch(PATCH)
   files[3].generated = true
   const patches = new Map(files.map((file) => [file.path, file.patch]))
-  const plan = loadPlan({ groups: [{ ...GROUP, files: ['src/été.go', 'new name.txt', 'gone.md'] }], explains: [{ path: 'src/été.go', match: 'new one', body: 'b', useCase: 'u' }] }, files, patches)
+  const plan = loadPlan({ summary: 'Ce que fait la PR.', groups: [{ ...GROUP, files: ['src/été.go', 'new name.txt', 'gone.md'] }], explains: [{ path: 'src/été.go', match: 'new one', body: 'b', useCase: 'u' }] }, files, patches)
   assert.deepEqual(plan.errors, [])
   assert.deepEqual(plan.groups.map((group) => [group.id, group.collapsed, group.files.length]), [['g0', false, 3], ['generes', true, 1]])
   assert.equal(plan.explains[0].line, 11)
@@ -86,7 +86,7 @@ test('loadPlan refuse un plan incomplet, quel que soit son auteur', () => {
   const patches = new Map(files.map((file) => [file.path, file.patch]))
   const bad = { groups: [{ title: 'A', files: ['gone.md', 'nope.go', 'gone.md'], diagrams: [{ actors: ['X'], steps: [{ from: 'Z', label: 'x'.repeat(31) }] }] }], findings: [{}], explains: [{ path: 'src/été.go', match: 'absent', body: 'b' }] }
   const { errors } = loadPlan(bad, files, patches)
-  for (const part of ['intro manquant', 'useCase manquant', '1 acteur(s)', '31 caractères', 'acteur « Z »', '« nope.go » n\'est pas dans la PR', 'déjà dans un autre groupe', 'fichiers sans groupe : src/été.go, new name.txt, img.png', 'findings', 'explication 1 (src/été.go) : useCase manquant', 'match « absent » introuvable'])
+  for (const part of ['summary manquant', 'intro manquant', 'useCase manquant', '1 acteur(s)', '31 caractères', 'acteur « Z »', '« nope.go » n\'est pas dans la PR', 'déjà dans un autre groupe', 'fichiers sans groupe : src/été.go, new name.txt, img.png', 'findings', 'explication 1 (src/été.go) : useCase manquant', 'match « absent » introuvable'])
     assert.ok(errors.some((line) => line.includes(part)), part)
 })
 

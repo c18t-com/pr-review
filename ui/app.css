@@ -1782,3 +1782,8 @@ h2 .num {
 #cell-pop .d {
   color: var(--del-ink);
 }
+
+.home-head .summary {
+  max-width: 70ch;
+  margin-top: 0.75rem;
+}

@@ -416,7 +416,8 @@ function showHome() {
   main.innerHTML = `<section class="home">
     <div class="home-head">
       <div><h2>${esc(pr.title)}</h2>
-        <p class="facts"><span>${plural(files.length, 'fichier')}</span><span>${plural(groups.length, 'groupe')}</span><span><b class="a">+${sum('add')}</b> <b class="d">−${sum('del')}</b></span><span>${esc(pr.author)}</span><span>${left ? `${left} à relire` : 'tout est relu'}</span></p></div>
+        <p class="facts"><span>${plural(files.length, 'fichier')}</span><span>${plural(groups.length, 'groupe')}</span><span><b class="a">+${sum('add')}</b> <b class="d">−${sum('del')}</b></span><span>${esc(pr.author)}</span><span>${left ? `${left} à relire` : 'tout est relu'}</span></p>
+        <div class="summary body">${md(S.data.summary ?? '')}</div></div>
       <button class="btn primary" type="button" data-act="open-group" data-g="${firstOpen}">${Object.keys(S.data.state.viewed).length ? 'Reprendre la lecture' : 'Commencer la lecture'} ${I.right}</button>
     </div>
     <h3>Review de code</h3>
