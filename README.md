@@ -1,22 +1,48 @@
 # pr-review
 
-A skill for interactive review of a GitHub PR, in a local page.
+**Review a GitHub PR with your agent, in a local page.** The agent prepares the reading, you review in the browser, and nothing goes to GitHub before your click.
 
-The agent reads the PR and prepares a reading path: the files sorted into logical groups, each with an explanation, a use case and an animated diagram. You review in the browser, tick what is reviewed, write down your remarks and ask your questions, which the agent answers in the page. You can run a code review: each finding is verified against the code before it is shown to you. At the end, the agent rewords what you keep in the [Conventional Comments](https://conventionalcomments.org/) format and suggests a verdict. Nothing goes to GitHub before your click.
+![Home screen: PR summary, code review findings and reading path](docs/home.png)
 
-The page localizes itself from the browser language (English and French shipped, English as fallback), and the agent writes in the language you use with it.
+<sub>Screenshots show a made-up PR.</sub>
+
+## What you gain
+
+| | |
+| --- | --- |
+| **A reading order** | Files come in logical groups (a rule, a flow, a fix), not in alphabetical order. Generated files are set aside on their own. |
+| **Context before code** | Each group has an explanation, a concrete use case and an animated before/after diagram. |
+| **Answers on the line** | Ask a question on any line: the agent answers in the page, from the code. A discussion can become a review remark. |
+| **Findings you can trust** | Run a code review: each finding is checked against the existing code before you see it, with its proof. Dismissed ones stay listed. |
+| **A clean review** | Your notes are reworded as [Conventional Comments](https://conventionalcomments.org/), with a suggested verdict. You edit, then publish as a single review. |
+| **You stay in control** | Nothing is posted or fixed without you. A blocking issue forces "Request changes". |
+| **Pick up where you left off** | Reviewed files, remarks and draft are kept: run the skill again to resume. |
+
+## How it looks
+
+**1. Understand the change** — a use case, replayed as a diagram.
+
+![A group with its use case and before/after diagrams](docs/group.png)
+
+**2. Read, ask, decide** — questions and verified findings sit on their lines.
+
+![Diff with a question answered by the agent and a verified finding](docs/diff.png)
+
+**3. Publish** — reworded comments and a verdict, sent when you click.
+
+![Review draft with verdict and Conventional Comments](docs/draft.png)
+
+The page follows the browser language (English and French, English as fallback); the agent writes in the language you use with it.
 
 ## Requirements
 
-- `node` 20.11 or later, with no dependency to install
+- `node` 20.11 or later, no dependency to install
 - `git`
 - [`gh`](https://cli.github.com/), logged in (`gh auth login`)
 
 ## Installation
 
-The repository is the skill's folder: `SKILL.md` is at the root.
-
-With Claude Code, clone into the skills folder:
+With Claude Code:
 
 ```sh
 git clone https://github.com/c18t-com/pr-review ~/.claude/skills/pr-review
@@ -29,7 +55,7 @@ git clone https://github.com/c18t-com/pr-review
 ln -s "$PWD/pr-review" ~/.claude/skills/pr-review
 ```
 
-With another tool, give `SKILL.md` to the agent: everything goes through `node server.mjs`, with nothing specific to Claude Code.
+With another tool, give `SKILL.md` to the agent: everything goes through `node server.mjs`, nothing is specific to Claude Code.
 
 ## Usage
 
@@ -41,7 +67,9 @@ From a clone of the PR's repository, whose `origin` points to GitHub:
 
 Without a number, it is the PR of the current branch. The page opens on `http://127.0.0.1:<port>/`.
 
-The state of a review (plan, reviewed files, remarks, draft) is kept in `~/.local/state/pr-review/<owner>__<repo>__<number>/`: running the skill again resumes where you left off.
+State is kept in `~/.local/state/pr-review/<owner>__<repo>__<number>/`.
+
+Shortcuts: `j` `k` file, `n` `p` group, `v` viewed, `c` comment, `s` unified or side by side, `e` collapse or expand all.
 
 ## Updating
 
@@ -49,14 +77,14 @@ The state of a review (plan, reviewed files, remarks, draft) is kept in `~/.loca
 node ~/.claude/skills/pr-review/server.mjs update
 ```
 
-The skill updates itself with `git pull --ff-only` in its folder, and refuses if it contains local changes. At each review, it checks whether a newer version exists and the agent tells you; nothing updates without you.
+It runs `git pull --ff-only` in the skill's folder and refuses if it has local changes. Each review checks for a newer version and the agent tells you; nothing updates without you.
 
 ## Code review settings
 
 On first launch, the page asks which review commands, models and effort levels to offer, then saves the file:
 
 - `~/.config/pr-review/config.json` for yourself;
-- `.pr-review.json` at the repository root for the team, to be committed. It takes precedence over the personal setting.
+- `.pr-review.json` at the repository root for the team, to be committed. It takes precedence.
 
 ```json
 {
@@ -66,13 +94,17 @@ On first launch, the page asks which review commands, models and effort levels t
 }
 ```
 
-## What the server does, what the agent does
+## Who does what
 
-The server does everything that can be computed, so that the result does not depend on the model: diff, detection of generated files, line numbers from the text of a line, validation of the plan, the findings and the draft, publication to GitHub. It refuses whatever is incomplete and says what to fix.
+| The server computes | The agent understands |
+| --- | --- |
+| Diff, generated files, line numbers | Groups, explanations, diagrams |
+| Validation of the plan, findings and draft | Answers, verification of findings |
+| Publication to GitHub | Rewording |
 
-The agent writes what requires understanding the code: the split into groups, the explanations, the answers, the verification of findings, the rewording. `SKILL.md` tells it how.
+The server refuses whatever is incomplete and says what to fix, so the result does not depend on the model. `SKILL.md` tells the agent how to write its part.
 
-The server only listens on `127.0.0.1` and stops after 30 minutes without an agent listening. The page is only served with the key contained in the link the agent gives, and the state of a review is readable only by your user.
+**Local only.** The server listens on `127.0.0.1`, stops after 30 minutes without an agent listening, and serves the page only with the key in the link the agent gives. The state of a review is readable only by your user.
 
 ## Development
 
