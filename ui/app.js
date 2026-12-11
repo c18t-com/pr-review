@@ -311,7 +311,7 @@ const badge = (index) => `<b class="num" style="${tint(index)}">${index + 1}</b>
 // Groupes × zones du dépôt : ce que chaque changement traverse, et où en est la relecture
 function matrixHtml() {
   const { files, groups } = S.data
-  const zones = fileZones(files.map((file) => file.path))
+  const zones = (S.zones = fileZones(files.map((file) => file.path)))
   const names = [...new Set(files.map((file) => zones.get(file.path)))].sort((one, two) => one.startsWith('(') - two.startsWith('(') || one.localeCompare(two))
   const rows = groups
     .map((group, index) => {
@@ -323,10 +323,13 @@ function matrixHtml() {
             .map((file) => {
               const side = Math.round(Math.max(8, Math.min(22, Math.sqrt(file.add + file.del) * 1.6)))
               const label = `${file.path}, +${file.add} −${file.del}${viewed(file.path) ? ', relu' : ''}`
-              return `<button type="button" class="dot ${viewed(file.path) ? 'seen' : ''}" data-act="goto-file" data-path="${esc(file.path)}" title="${esc(label)}" aria-label="${esc(label)}" style="width:${side}px;height:${side}px"></button>`
+              return `<i class="dot ${viewed(file.path) ? 'seen' : ''}" title="${esc(label)}" style="width:${side}px;height:${side}px"></i>`
             })
             .join('')
-          return `<td class="${inside.length ? 'hit' : ''}"><span class="dots">${dots}</span></td>`
+          // La case s'ouvre d'abord en grand ; c'est de là qu'on va vers un fichier
+          return inside.length
+            ? `<td class="hit"><button type="button" class="cell" data-act="cell" data-g="${index}" data-zone="${esc(name)}" aria-label="${esc(`${group.title}, ${name} : ${plural(inside.length, 'fichier')}`)}"><span class="dots">${dots}</span></button></td>`
+            : '<td></td>'
         })
         .join('')
       return `<tr style="${tint(index)}"><th scope="row"><button type="button" data-act="open-group" data-g="${index}">${badge(index)}<span>${esc(group.title)}</span><span class="gc">${done === group.files.length ? I.check : `${done}/${group.files.length}`}</span></button></th>${cells}</tr>`
@@ -397,7 +400,7 @@ function showHome() {
     ${reviewHtml}
     <h3>Parcours de lecture</h3>
     ${matrixHtml()}
-    <p class="key"><span><i class="dot"></i>à relire</span><span><i class="dot seen"></i>relu</span><span>Un carré par fichier, plus grand quand plus de lignes changent. Un clic y mène.</span></p>
+    <p class="key"><span><i class="dot"></i>à relire</span><span><i class="dot seen"></i>relu</span><span>Un carré par fichier, plus grand quand plus de lignes changent. Clique une case pour voir ses fichiers.</span></p>
   </section>`
   renderGroups()
   scrollTo(0, 0)
@@ -843,6 +846,26 @@ const acts = {
   finish: () => finish(),
   'open-group': (el) => showGroup(+el.dataset.g),
   'goto-finding': (el) => gotoFinding(el.dataset.id),
+  cell: (el) => {
+    const index = +el.dataset.g
+    const group = S.data.groups[index]
+    const inside = group.files.map((ref) => S.files.get(ref.path)).filter((file) => S.zones.get(file.path) === el.dataset.zone)
+    const pop = $('#cell-pop')
+    pop.style.cssText = tint(index)
+    pop.innerHTML = `<p class="head">${badge(index)}<span>${esc(group.title)}</span></p><p class="zone">${esc(el.dataset.zone)} · ${plural(inside.length, 'fichier')}</p><ul>${inside
+      .map((file) => {
+        const side = Math.round(Math.max(10, Math.min(26, Math.sqrt(file.add + file.del) * 1.9)))
+        const [dir, name] = split2(file.path)
+        return `<li><button type="button" data-path="${esc(file.path)}"><span class="sq"><i class="dot ${viewed(file.path) ? 'seen' : ''}" style="width:${side}px;height:${side}px"></i></span><span class="nm"><b>${esc(name)}</b><small>${esc(dir)}</small></span><span class="ct"><b class="a">+${file.add}</b> <b class="d">−${file.del}</b>${viewed(file.path) ? '<small>relu</small>' : ''}</span></button></li>`
+      })
+      .join('')}</ul>`
+    pop.showPopover()
+    // Posé sous la case, ramené dans la fenêtre s'il déborde
+    const at = el.getBoundingClientRect()
+    pop.style.left = `${Math.max(8, Math.min(at.left, innerWidth - pop.offsetWidth - 8))}px`
+    pop.style.top = `${at.bottom + 6 + pop.offsetHeight > innerHeight ? Math.max(8, at.top - pop.offsetHeight - 6) : at.bottom + 6}px`
+    $('button', pop).focus()
+  },
   'goto-file': (el) => {
     showGroup(S.files.get(el.dataset.path).group)
     const card = cardOf(el.dataset.path)
@@ -984,6 +1007,12 @@ $('#groups').addEventListener('click', (event) => {
   if (button) button.dataset.g === 'home' ? showHome() : showGroup(+button.dataset.g)
 })
 $('#finish').addEventListener('click', () => finish())
+$('#cell-pop').addEventListener('click', (event) => {
+  const button = event.target.closest('[data-path]')
+  if (!button) return
+  $('#cell-pop').hidePopover()
+  acts['goto-file'](button)
+})
 
 // Largeur de la barre latérale : à la souris, au clavier (flèches), mémorisée ; double-clic pour rétablir
 {
