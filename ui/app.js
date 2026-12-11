@@ -376,7 +376,7 @@ function showHome() {
     review.status !== 'pending' && (!options.source || S.editConfig)
       ? configHtml
       : review.status === 'pending'
-      ? `<p class="prose">La review tourne dans la session Claude${esc(used)}. Chaque constat est vérifié contre le code avant d’arriver ici : tu peux commencer à lire en attendant.</p>
+      ? `<p class="prose">La review tourne dans la session Claude${esc(used)}. Chaque constat est vérifié contre le code avant d’arriver ici : tu peux commencer à lire en attendant.${good.length ? ` Les ${plural(good.length, 'constat')} déjà là ${good.length > 1 ? 'restent' : 'reste'} en place, seuls les nouveaux s’ajouteront.` : ''}</p>
          ${S.session === 'away' || S.session === 'down' ? '<p class="prose err">La session Claude ne répond pas. Relance le skill dans le terminal, la demande l’attend.</p>' : '<i class="sk block"></i>'}`
       : review.status === 'done'
         ? `<p class="prose">${good.length ? `${plural(good.length, 'constat')} ${good.length > 1 ? 'tiennent' : 'tient'} après vérification dans le code` : 'Aucun constat ne tient après vérification dans le code'}${bad.length ? `, ${bad.length} ${bad.length > 1 ? 'sont écartés' : 'est écarté'}` : ''}.${good.length ? ' À toi de garder ou d’écarter chacun.' : ''}</p>
@@ -895,7 +895,6 @@ const acts = {
     localStorage.setItem('prr:effort', choice.effort)
     try {
       S.data.review = await api('/api/code-review', choice)
-      S.data.findings = []
       renderReviewing()
       renderFab()
     } catch (err) {

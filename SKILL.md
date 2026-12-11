@@ -101,7 +101,7 @@ Réponds à partir du code (`anchor` et `excerpt` disent où), pas de mémoire. 
 }
 ```
 
-`body` dit le défaut et sa conséquence concrète. `proof` dit ce que tu as lu pour trancher, avec fichiers et lignes : c'est ce qui permet à l'utilisateur de te croire. `match` suit la règle des explications ; un constat sur un fichier hors de la PR se rattache à la ligne de la PR qui le provoque. Une review sans constat s'envoie avec un tableau vide. Si le serveur répond « Refusé », corrige les lignes citées et renvoie le tout.
+`body` dit le défaut et sa conséquence concrète. `proof` dit ce que tu as lu pour trancher, avec fichiers et lignes : c'est ce qui permet à l'utilisateur de te croire. `match` suit la règle des explications ; un constat sur un fichier hors de la PR se rattache à la ligne de la PR qui le provoque. Une relance ne remplace rien : l'évènement porte alors `known`, les constats déjà dans la page. N'envoie que ceux qui disent autre chose ; le serveur écarte de lui-même un constat posé sur une ligne qui en porte déjà un, et sa réponse compte `added` et `duplicates`. Une review sans constat nouveau s'envoie avec un tableau vide. Si le serveur répond « Refusé », corrige les lignes citées et renvoie le tout.
 
 ### `finish` : le brouillon
 

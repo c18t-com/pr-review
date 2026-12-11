@@ -298,7 +298,8 @@ function serve(dir, { open = true } = {}) {
   const state = { viewed: {}, items: [], findings: {}, review: { status: 'none', findings: [] }, draft: { status: 'none' }, published: [], outbox: [], ...readJson(stateFile, {}) }
   // Une review faite sur un autre commit, ou demandée à une session disparue, se relance.
   const reviewLost = state.review.status === 'pending' && !state.outbox.some((event) => event.type === 'review')
-  if (reviewLost || (state.review.headSha && state.review.headSha !== meta.headSha)) state.review = { status: 'none', findings: [] }
+  if (state.review.headSha && state.review.headSha !== meta.headSha) state.review = { status: 'none', findings: [] }
+  else if (reviewLost) state.review.status = state.review.findings?.length ? 'done' : 'none'
   const justified = () => state.review.findings.filter((item) => item.verdict === 'justified')
   for (const [file, hash] of Object.entries(state.viewed)) if (hashes.get(file) !== hash) delete state.viewed[file]
   const save = () => writeJson(stateFile, state)
@@ -473,8 +474,11 @@ function serve(dir, { open = true } = {}) {
       const effort = options.efforts.find((level) => level === body.effort)
       const command = options.commands.find((item) => item.id === body.command)?.id
       if (!command || !model || !effort) throw Object.assign(new Error('Commande, modèle et effort requis.'), { code: 400 })
-      state.review = { status: 'pending', command, model, effort, findings: [] }
-      emit({ type: 'review', command, model, effort, pr: meta.pr.number, url: meta.pr.url, mergeBase: meta.mergeBase, headSha: meta.headSha })
+      // Une relance ajoute aux constats déjà là : la session reçoit ceux qu'on connaît pour ne pas les refaire
+      const findings = state.review.findings ?? []
+      state.review = { status: 'pending', command, model, effort, headSha: state.review.headSha, findings }
+      const known = findings.map(({ path: file, line, side, body: text, verdict }) => ({ path: file, line, side, body: text, verdict }))
+      emit({ type: 'review', command, model, effort, pr: meta.pr.number, url: meta.pr.url, mergeBase: meta.mergeBase, headSha: meta.headSha, known })
       return state.review
     },
     'POST /api/config': (query, body) => {
@@ -528,7 +532,7 @@ function serve(dir, { open = true } = {}) {
     'POST /session/findings': (query, body) => {
       if (body.error) {
         // La review n'a pas pu tourner comme demandé : l'utilisateur choisit autrement depuis l'accueil.
-        state.review = { status: 'none', error: String(body.error), findings: [] }
+        state.review = { ...state.review, status: state.review.findings?.length ? 'done' : 'none', error: String(body.error) }
         save()
         broadcast('review', state.review)
         return { reported: true }
@@ -545,10 +549,16 @@ function serve(dir, { open = true } = {}) {
       })
       if (!Array.isArray(body.findings)) problems.push('findings doit être un tableau, vide si la review ne trouve rien')
       if (problems.length) throw refuse(problems)
-      state.review = { status: 'done', command: state.review.command, model: state.review.model, effort: state.review.effort, headSha: meta.headSha, findings }
+      // Même fichier, même ligne : c'est le constat déjà connu, on garde l'ancien et la décision prise dessus
+      const spot = (item) => `${item.path}:${item.side}:${item.line ?? item.body}`
+      const merged = [...(state.review.findings ?? [])]
+      const spots = new Set(merged.map(spot))
+      const added = findings.filter((item) => !spots.has(spot(item)) && spots.add(spot(item)))
+      merged.push(...added.map((item) => ({ ...item, command: state.review.command })))
+      state.review = { status: 'done', command: state.review.command, model: state.review.model, effort: state.review.effort, headSha: meta.headSha, findings: merged }
       save()
       broadcast('review', state.review)
-      return { justified: findings.filter((item) => item.verdict === 'justified').length, unjustified: findings.filter((item) => item.verdict === 'unjustified').length }
+      return { added: added.length, duplicates: findings.length - added.length, justified: merged.filter((item) => item.verdict === 'justified').length, unjustified: merged.filter((item) => item.verdict === 'unjustified').length }
     },
     'POST /session/draft': (query, body) => {
       const bodies = new Map((body.items ?? []).map((item) => [item.id, String(item.body)]))
@@ -748,7 +758,7 @@ async function main([command, ...args]) {
     const self = `node ${fileURLToPath(import.meta.url)}`
     const todo = {
       question: (event) => `question ${event.id}${event.history ? ' (suite d\'une discussion, voir history)' : ''} : réponds à partir du code, avec un cas d'usage concret, puis : ${self} answer ${dir} ${event.id}  (réponse sur stdin)`,
-      review: (event) => `review : fais passer la PR ${event.pr} en review par la commande ${event.command}, avec le modèle ${event.model} et l'effort ${event.effort}, sans rien poster ni corriger. Si tu ne peux pas respecter ces trois choix, envoie {"error":"…"} à findings. Challenge chaque constat contre le code existant, puis : ${self} findings ${dir}  (JSON sur stdin, voir SKILL.md « La review de code »)`,
+      review: (event) => `review : fais passer la PR ${event.pr} en review par la commande ${event.command}, avec le modèle ${event.model} et l'effort ${event.effort}, sans rien poster ni corriger. Si tu ne peux pas respecter ces trois choix, envoie {"error":"…"} à findings.${event.known?.length ? ` ${event.known.length} constat(s) sont déjà dans la page (known) : n'envoie que les nouveaux.` : ''} Challenge chaque constat contre le code existant, puis : ${self} findings ${dir}  (JSON sur stdin, voir SKILL.md « La review de code »)`,
       finish: (event) => `finish : reformule les ${event.items.length} item(s) en Conventional Comments${event.instructions ? ', en suivant `instructions` (consignes de l\'utilisateur pour ce brouillon)' : ''}, puis : ${self} draft ${dir}  (JSON sur stdin, voir SKILL.md « Le brouillon »)`,
       published: (event) => `published : donne ${event.url} à l'utilisateur, puis : ${self} stop ${dir}. N'écoute plus.`,
     }
