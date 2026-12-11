@@ -98,14 +98,27 @@ function renderReviewing() {
 }
 
 // Les constats restent à portée sur toutes les vues : un bouton flottant ouvre la liste, un clic y mène.
-// Un constat est « vu » dès qu'on y est allé ou qu'on l'a tranché. Gardé dans le navigateur, par PR.
+// Un constat est « vu » dès qu'on agit dessus (garder, écarter, question) ou qu'il reste 3 s à l'écran. Gardé dans le navigateur, par PR.
 const seenKey = () => `prr:seen:${S.data.pr.url}`
 const seenIds = () => new Set(JSON.parse(localStorage.getItem(seenKey()) ?? '[]'))
 function markSeen(id) {
-  S.lastFinding = id
   localStorage.setItem(seenKey(), JSON.stringify([...seenIds().add(id)]))
   renderFab()
 }
+
+// Trois secondes d'affilée à l'écran, onglet visible : le constat a été lu
+const dwell = new Map()
+const seenWatch = new IntersectionObserver(
+  (entries) => {
+    for (const { target, isIntersecting } of entries) {
+      const id = target.dataset.finding
+      clearTimeout(dwell.get(id))
+      dwell.delete(id)
+      if (isIntersecting && !seenIds().has(id)) dwell.set(id, setTimeout(() => target.isConnected && !document.hidden && markSeen(id), 3000))
+    }
+  },
+  { threshold: 0.6 },
+)
 
 function renderFab() {
   const list = S.data.findings.filter((item) => S.data.state.findings[item.id] !== 'published')
@@ -128,7 +141,8 @@ function renderFab() {
 function gotoFinding(id) {
   const finding = S.data.findings.find((item) => item.id === id)
   if (!finding) return
-  markSeen(id)
+  S.lastFinding = id
+  renderFab()
   return gotoCard(finding.path, `[data-finding="${CSS.escape(id)}"]`)
 }
 
@@ -657,6 +671,7 @@ function placeInline(card) {
     put(box, itemCard(item))
   }
   $$('.inl:not(.fa):empty', card).forEach((el) => el.remove())
+  $$('.card.finding[data-finding]', card).forEach((el) => seenWatch.observe(el))
   watchDiagrams(card)
   updateCounts(card)
 }
@@ -825,6 +840,7 @@ const acts = {
   // La question s'ancre là où le constat est affiché, et emporte son texte pour que la session sache de quoi on parle
   'ask-finding': (el) => {
     const finding = S.data.findings.find((item) => item.id === el.closest('[data-finding]').dataset.finding)
+    markSeen(finding.id)
     askAbout(el, finding, `Constat de la review de code (${finding.path}${finding.line ? `:${finding.line}` : ''}) : ${finding.body}\n\nVérifié dans le code : ${finding.proof ?? ''}`)
   },
   'ask-explain': (el) => {
