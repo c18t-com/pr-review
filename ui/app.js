@@ -248,7 +248,29 @@ const lazy = new IntersectionObserver(
   { rootMargin: '900px 0px' },
 )
 
+// Historique du navigateur : chaque vue (accueil, groupe, brouillon) est une étape, pour que Précédent et Suivant marchent
+history.scrollRestoration = 'manual'
+let restoring = false
+function remember(state) {
+  if (restoring) return
+  const now = history.state
+  if (!now) return history.replaceState(state, '')
+  if (now.view === state.view && now.group === state.group) return
+  history.replaceState({ ...now, y: scrollY }, '') // où l'on était, pour y revenir
+  history.pushState(state, '')
+}
+addEventListener('popstate', ({ state }) => {
+  if (!state || !S.data) return
+  restoring = true
+  if (state.view === 'review') showGroup(Math.min(state.group, S.data.groups.length - 1))
+  else if (state.view === 'draft') finish()
+  else showHome()
+  restoring = false
+  scrollTo(0, state.y ?? 0)
+})
+
 function showGroup(index) {
+  remember({ view: 'review', group: index })
   S.view = 'review'
   S.group = index
   const group = S.data.groups[index]
@@ -340,6 +362,7 @@ function matrixHtml() {
 }
 
 function showHome() {
+  remember({ view: 'home' })
   S.view = 'home'
   lazy.disconnect()
   const { pr, files, groups, review, reviewOptions: options } = S.data
@@ -1116,6 +1139,7 @@ async function finish(again) {
   const draft = S.data.state.draft
   // Avant d'envoyer quoi que ce soit à la session, on montre ce qui est gardé
   if (draft.status === 'none' && !again) {
+    remember({ view: 'draft' })
     S.view = 'draft'
     renderGroups()
     const left = S.data.files.filter((file) => !viewed(file.path)).length
@@ -1140,6 +1164,7 @@ async function finish(again) {
 }
 
 function showDraft(publishedUrl) {
+  remember({ view: 'draft' })
   S.view = 'draft'
   renderGroups()
   updateFinish()
