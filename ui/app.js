@@ -104,6 +104,10 @@ const statePill = (id) => {
 }
 
 // A finding is "seen" once you act on it (keep, dismiss, question) or it stays 3 s on screen. Kept in the browser, per PR.
+// Folded discussions, kept per PR in this browser
+const foldedKey = () => `prr:folded:${S.data.pr.url}`
+const foldedIds = () => new Set(JSON.parse(localStorage.getItem(foldedKey()) ?? '[]'))
+
 const seenKey = () => `prr:seen:${S.data.pr.url}`
 const seenIds = () => new Set(JSON.parse(localStorage.getItem(seenKey()) ?? '[]'))
 function markSeen(id) {
@@ -676,8 +680,10 @@ function itemCard(item) {
           ? ''
           : `<form class="follow"><textarea name="text" rows="1" placeholder="${t('follow.placeholder')}" aria-label="${t('follow.label')}"></textarea><div class="acts"><button class="btn tonal" type="submit">${t('send')}</button><button class="btn" type="button" data-act="to-remark" ${item.remarkPending ? 'disabled' : ''}>${t(item.remarkPending ? 'follow.remarkPending' : 'follow.toRemark')}</button></div></form>`
       }`
-  return h(`<article class="card item" data-item="${esc(item.id)}">
-    <header><span class="tag">${question ? t('item.question') : t('item.remark')}</span><span class="where">${where(item.anchor)}</span><span class="sp"></span>
+  const folded = foldedIds().has(item.id)
+  const replies = question ? 1 + turns.length * 2 : 0
+  return h(`<article class="card item ${folded ? 'folded' : ''}" data-item="${esc(item.id)}">
+    <header><button class="fold" type="button" data-act="fold" aria-expanded="${!folded}" aria-label="${t('item.fold')}">${I.chevron}</button><span class="tag">${question ? t('item.question') : t('item.remark')}</span><span class="where">${where(item.anchor)}</span>${replies ? `<span class="where count">${plural('item.messages', replies)}</span>` : ''}<span class="sp"></span>
       ${question ? '' : `<button class="link" type="button" data-act="edit">${t('edit')}</button>`}<button class="link" type="button" data-act="delete">${t('delete')}</button></header>
     <div class="body plain">${esc(item.text)}</div>${answer}</article>`)
 }
@@ -980,6 +986,14 @@ const acts = {
     S.data.state.items.splice(S.data.state.items.indexOf(item), 1)
     save('/api/items', { id: item.id, deleted: true })
     refresh(item.anchor)
+  },
+  fold: (el) => {
+    const card = el.closest('.item')
+    const ids = foldedIds()
+    const folded = card.classList.toggle('folded')
+    ids[folded ? 'add' : 'delete'](card.dataset.item)
+    localStorage.setItem(foldedKey(), JSON.stringify([...ids]))
+    el.setAttribute('aria-expanded', !folded)
   },
   'to-remark': (el) => {
     const item = itemOf(el)

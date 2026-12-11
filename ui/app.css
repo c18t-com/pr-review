@@ -1787,3 +1787,51 @@ h2 .num {
   max-width: 70ch;
   margin-top: 0.75rem;
 }
+
+/* Folded discussion: the header and one line of the first message */
+.fold {
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-left: -0.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.25rem;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.fold:hover {
+  color: var(--text);
+}
+.fold svg {
+  transition: rotate 0.12s;
+}
+.fold[aria-expanded='true'] svg {
+  rotate: 90deg;
+}
+.item .count {
+  display: none;
+}
+.item.folded .count {
+  display: inline;
+}
+.item.folded .answer,
+.item.folded .follow {
+  display: none;
+}
+.item.folded > header {
+  margin-bottom: 0;
+}
+.item.folded > .body {
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fold svg {
+    transition: none;
+  }
+}
