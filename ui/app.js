@@ -169,7 +169,7 @@ function renderGroups() {
       const files = group.files
         .map((file) => `<li><a href="#${fid(file.path)}" title="${esc(file.path)}" class="${viewed(file.path) ? 'seen' : ''}">${viewed(file.path) ? I.check : ''}<span>${esc(split2(file.path)[1])}</span></a></li>`)
         .join('')
-      return `<li><button type="button" class="g" data-g="${index}" ${current ? 'aria-current="true"' : ''}><span class="gt">${esc(group.title)}</span>${count}</button>${current ? `<ul>${files}</ul>` : ''}</li>`
+      return `<li><button type="button" class="g" data-g="${index}" ${current ? 'aria-current="true"' : ''}>${badge(index)}<span class="gt">${esc(group.title)}</span>${count}</button>${current ? `<ul>${files}</ul>` : ''}</li>`
     })
     .join('')}</ol>`
 }
@@ -244,7 +244,7 @@ function showGroup(index) {
       </div>
     </div>
     <header class="gh">
-      <h2>${esc(group.title)}</h2>
+      <h2>${badge(index)} ${esc(group.title)}</h2>
       <div class="prose">${md(group.intro)}</div>
       ${group.useCase ? `<aside class="card usecase"><header><span class="tag">Cas d’usage</span></header><div class="body">${md(group.useCase)}</div>${diagramsHtml(group)}</aside>` : ''}
       <div class="gh-actions">
@@ -258,7 +258,7 @@ function showGroup(index) {
     <footer class="gf">${
       next
         ? `<button class="btn" type="button" data-act="next-viewed">Marquer relu et passer à : ${esc(next.title)} ${I.right}</button>`
-        : `<button class="btn" type="button" data-act="finish">Terminer la review ${I.right}</button>`
+        : `<button class="btn" type="button" data-act="finish-viewed">Marquer relu et terminer la review ${I.right}</button>`
     }</footer>`
   $$('.file', main).forEach((card) => {
     updateCounts(card)
@@ -272,12 +272,23 @@ function showGroup(index) {
   scrollTo(0, 0)
 }
 
+function markGroupViewed() {
+  const rest = S.data.groups[S.group].files.map((file) => file.path).filter((file) => !viewed(file))
+  if (rest.length) setViewed(rest, true)
+}
+
+// Chaque groupe a sa couleur et son numéro, les mêmes dans la barre latérale, l'en-tête du groupe et la matrice
+const tint = (index) => {
+  const hue = Math.round((index * 360) / S.data.groups.length + 20) % 360
+  return `--c: light-dark(oklch(0.62 0.14 ${hue}), oklch(0.76 0.12 ${hue}))`
+}
+const badge = (index) => `<b class="num" style="${tint(index)}">${index + 1}</b>`
+
 // Groupes × zones du dépôt : ce que chaque changement traverse, et où en est la relecture
 function matrixHtml() {
   const { files, groups } = S.data
   const zones = fileZones(files.map((file) => file.path))
   const names = [...new Set(files.map((file) => zones.get(file.path)))].sort((one, two) => one.startsWith('(') - two.startsWith('(') || one.localeCompare(two))
-  const tint = (index) => `--c: light-dark(oklch(0.62 0.14 ${Math.round((index * 360) / groups.length + 20) % 360}), oklch(0.76 0.12 ${Math.round((index * 360) / groups.length + 20) % 360}))`
   const rows = groups
     .map((group, index) => {
       const done = group.files.filter((file) => viewed(file.path)).length
@@ -294,7 +305,7 @@ function matrixHtml() {
           return `<td class="${inside.length ? 'hit' : ''}"><span class="dots">${dots}</span></td>`
         })
         .join('')
-      return `<tr style="${tint(index)}"><th scope="row"><button type="button" data-act="open-group" data-g="${index}"><b class="num">${index + 1}</b><span>${esc(group.title)}</span><span class="gc">${done === group.files.length ? I.check : `${done}/${group.files.length}`}</span></button></th>${cells}</tr>`
+      return `<tr style="${tint(index)}"><th scope="row"><button type="button" data-act="open-group" data-g="${index}">${badge(index)}<span>${esc(group.title)}</span><span class="gc">${done === group.files.length ? I.check : `${done}/${group.files.length}`}</span></button></th>${cells}</tr>`
     })
     .join('')
   return `<div class="mx"><table class="matrix"><thead><tr><th></th>${names.map((name) => `<th scope="col">${esc(name).replace('/', '/<wbr>')}</th>`).join('')}</tr></thead><tbody>${rows}</tbody>
@@ -786,9 +797,12 @@ const acts = {
   next: () => S.group < S.data.groups.length - 1 && showGroup(S.group + 1),
   // Le bouton du bas vaut « j'ai lu ce groupe » ; la flèche du haut et la touche n ne marquent rien.
   'next-viewed': () => {
-    const rest = S.data.groups[S.group].files.map((file) => file.path).filter((file) => !viewed(file))
-    if (rest.length) setViewed(rest, true)
+    markGroupViewed()
     acts.next()
+  },
+  'finish-viewed': () => {
+    markGroupViewed()
+    finish()
   },
   unified: () => setSplit(false),
   split: () => setSplit(true),

@@ -1480,7 +1480,7 @@ input[type='text']::placeholder {
 .matrix tbody th button > span:nth-child(2) {
   flex: 1;
 }
-.matrix .num {
+.num {
   flex: none;
   display: inline-grid;
   place-items: center;
@@ -1544,4 +1544,13 @@ input[type='text']::placeholder {
   border-left: 0;
   text-align: right;
   font-family: inherit;
+}
+
+.g .num {
+  align-self: flex-start;
+  margin-top: 0.0625rem;
+}
+h2 .num {
+  vertical-align: 0.125rem;
+  margin-right: 0.25rem;
 }
