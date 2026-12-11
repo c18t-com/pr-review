@@ -98,6 +98,11 @@ function renderReviewing() {
 }
 
 // Les constats restent à portée sur toutes les vues : un bouton flottant ouvre la liste, un clic y mène.
+const statePill = (id) => {
+  const decision = S.data.state.findings[id]
+  return `<span class="pill ${decision ?? 'todo'}">${{ keep: 'Gardé pour la review', dismiss: 'Écarté' }[decision] ?? 'À trancher'}</span>`
+}
+
 // Un constat est « vu » dès qu'on agit dessus (garder, écarter, question) ou qu'il reste 3 s à l'écran. Gardé dans le navigateur, par PR.
 const seenKey = () => `prr:seen:${S.data.pr.url}`
 const seenIds = () => new Set(JSON.parse(localStorage.getItem(seenKey()) ?? '[]'))
@@ -134,12 +139,10 @@ function renderFab() {
   $('#fab').hidden = !list.length
   if (!list.length) $('#fab-list').hidePopover()
   $('#fab-btn').textContent = `Constats · ${done} vu${done > 1 ? 's' : ''} sur ${list.length}`
-  const state = { keep: 'Gardé pour la review', dismiss: 'Écarté' }
   const top = $('#fab-list').scrollTop
   $('#fab-list').innerHTML = `<p class="head">${done} vu${done > 1 ? 's' : ''} sur ${list.length}</p><ul>${list
     .map((item) => {
-      const decision = S.data.state.findings[item.id]
-      return `<li><button type="button" data-id="${esc(item.id)}" class="${seen.has(item.id) ? 'seen' : ''}" ${item.id === S.lastFinding ? 'aria-current="true"' : ''}><span class="where">${seen.has(item.id) ? `${I.check}<span class="sr">vu</span> ` : ''}${esc(split2(item.path)[1])}${item.line ? ` · L${esc(item.line)}` : ''}</span><span class="what">${esc(item.body)}</span><span class="pill ${decision ?? 'todo'}">${state[decision] ?? 'À trancher'}</span></button></li>`
+      return `<li><button type="button" data-id="${esc(item.id)}" class="${seen.has(item.id) ? 'seen' : ''}" ${item.id === S.lastFinding ? 'aria-current="true"' : ''}><span class="where">${seen.has(item.id) ? `${I.check}<span class="sr">vu</span> ` : ''}${esc(split2(item.path)[1])}${item.line ? ` · L${esc(item.line)}` : ''}</span><span class="what">${esc(item.body)}</span>${statePill(item.id)}</button></li>`
     })
     .join('')}</ul>`
   $('#fab-list').scrollTop = top
@@ -341,17 +344,16 @@ function showHome() {
   const firstOpen = Math.max(groups.findIndex((group) => group.files.some((file) => !viewed(file.path))), 0)
   const good = review.findings.filter((item) => item.verdict === 'justified')
   const bad = review.findings.filter((item) => item.verdict !== 'justified')
-  const pick = (name, legend, options) =>
-    `<fieldset><legend>${legend}</legend><div class="seg" role="radiogroup">${Object.entries(options)
+  // Une ligne par réglage : le libellé à gauche, le choix à droite, l'aide dessous
+  const pick = (name, legend, options, hint = '') =>
+    `<div class="opt"><span class="lbl" id="lbl-${name}">${legend}</span><div><div class="seg" role="radiogroup" aria-labelledby="lbl-${name}">${Object.entries(options)
       .map(([value, text]) => `<label><input type="radio" name="${name}" value="${esc(value)}" ${localStorage.getItem(`prr:${name}`) === value ? 'checked' : ''} /><span>${esc(text)}</span></label>`)
-      .join('')}</div></fieldset>`
+      .join('')}</div>${hint ? `<p class="hint">${hint}</p>` : ''}</div></div>`
   const launch = (label) => `<form class="launch">
     ${review.error ? `<p class="prose err" role="alert">La review n’a pas pu se lancer : ${esc(review.error)}</p>` : ''}
-    ${pick('command', 'Commande', Object.fromEntries(options.commands.map((item) => [item.id, item.id])))}
-    ${options.commands.some((item) => item.hint) ? `<p class="hint">${options.commands.filter((item) => item.hint).map((item) => `<code>${esc(item.id)}</code> : ${esc(item.hint)}`).join(' · ')}</p>` : ''}
+    ${pick('command', 'Commande', Object.fromEntries(options.commands.map((item) => [item.id, item.id])), options.commands.filter((item) => item.hint).map((item) => `<code>${esc(item.id)}</code> ${esc(item.hint)}`).join(' · '))}
     ${pick('model', 'Modèle', Object.fromEntries(options.models.map((name) => [name, name])))}
-    ${pick('effort', 'Effort', Object.fromEntries(options.efforts.map((level) => [level, level])))}
-    <p class="hint">Plus l’effort monte, plus la review cherche loin, et plus elle est longue et coûteuse.</p>
+    ${pick('effort', 'Effort', Object.fromEntries(options.efforts.map((level) => [level, level])), 'Plus l’effort monte, plus la review cherche loin, et plus elle est longue et coûteuse.')}
     <div class="gh-actions"><button class="btn tonal" type="button" data-act="code-review">${label}</button><button class="link" type="button" data-act="edit-config">Modifier les commandes et modèles</button></div></form>`
   const field = (label, name, value, hint) => `<label class="fld"><span>${label}</span><input type="text" name="${name}" value="${esc(value)}" />${hint ? `<small class="hint">${hint}</small>` : ''}</label>`
   const commandRow = (item) => `<li><input type="text" name="id" value="${esc(item.id)}" placeholder="nom de la commande" aria-label="Nom de la commande" /><input type="text" name="hint" value="${esc(item.hint)}" placeholder="ce qu’elle cherche" aria-label="Ce qu’elle cherche" /><button class="btn" type="button" data-act="del-command">Retirer</button></li>`
@@ -377,21 +379,25 @@ function showHome() {
       ? `<p class="prose">La review tourne dans la session Claude${esc(used)}. Chaque constat est vérifié contre le code avant d’arriver ici : tu peux commencer à lire en attendant.</p>
          ${S.session === 'away' || S.session === 'down' ? '<p class="prose err">La session Claude ne répond pas. Relance le skill dans le terminal, la demande l’attend.</p>' : '<i class="sk block"></i>'}`
       : review.status === 'done'
-        ? `<p class="prose">${good.length ? `${plural(good.length, 'constat')} ${good.length > 1 ? 'tiennent' : 'tient'} après vérification dans le code` : 'Aucun constat ne tient après vérification dans le code'}${bad.length ? `, ${bad.length} ${bad.length > 1 ? 'sont écartés' : 'est écarté'}` : ''}. Ceux qui tiennent sont posés sur leurs lignes : à toi de garder ou d’écarter chacun.${used ? ` Review faite avec${esc(used.replace(/[()]/g, ''))}.` : ''}</p>
-           <ul class="rows">${good.map((item) => `<li><div><p class="where">${place(item)}</p><div class="body">${md(item.body)}</div></div><button class="btn" type="button" data-act="goto-finding" data-id="${esc(item.id)}">Voir ${I.right}</button></li>`).join('')}</ul>
+        ? `<p class="prose">${good.length ? `${plural(good.length, 'constat')} ${good.length > 1 ? 'tiennent' : 'tient'} après vérification dans le code` : 'Aucun constat ne tient après vérification dans le code'}${bad.length ? `, ${bad.length} ${bad.length > 1 ? 'sont écartés' : 'est écarté'}` : ''}.${good.length ? ' À toi de garder ou d’écarter chacun.' : ''}</p>
+           ${review.model ? `<p class="hint by-run">Faite avec <code>${esc(review.command)}</code> · ${esc(review.model)} · effort ${esc(review.effort)}</p>` : ''}
+           <ul class="rows">${good.map((item) => `<li><div><p class="where">${place(item)} ${statePill(item.id)}</p><div class="body">${md(item.body)}</div></div><button class="btn" type="button" data-act="goto-finding" data-id="${esc(item.id)}">Voir ${I.right}</button></li>`).join('')}</ul>
            ${bad.length ? `<details class="card"><summary><span class="tag">${plural(bad.length, 'constat')} ${bad.length > 1 ? 'écartés' : 'écarté'} après vérification</span></summary>${bad.map((item) => `<div class="msg"><p class="where">${place(item)}</p><div class="body">${md(item.body)}</div><div class="uc"><p class="by"><b>Pourquoi il ne tient pas</b></p><div class="body">${md(item.proof)}</div></div></div>`).join('')}</details>` : ''}
-           ${launch('Relancer la review de code')}`
+           <details class="again"><summary>Relancer une review de code</summary>${launch('Relancer la review de code')}</details>`
         : `<p class="prose">Facultatif. Claude passe le code de la PR en review, puis confronte chaque constat au code existant pour ne garder que ceux qui se justifient. Ils arrivent ensuite sur leurs lignes dans le diff, et tu gardes ou écartes chacun.</p>
            ${launch('Lancer la review de code')}`
+  const left = files.filter((file) => !viewed(file.path)).length
   main.innerHTML = `<section class="home">
-    <h2>${esc(pr.title)}</h2>
-    <p class="prose">${plural(files.length, 'fichier')} en ${plural(groups.length, 'groupe')}, <b class="a">+${sum('add')}</b> <b class="d">−${sum('del')}</b>, de ${esc(pr.author)}.</p>
+    <div class="home-head">
+      <div><h2>${esc(pr.title)}</h2>
+        <p class="facts"><span>${plural(files.length, 'fichier')}</span><span>${plural(groups.length, 'groupe')}</span><span><b class="a">+${sum('add')}</b> <b class="d">−${sum('del')}</b></span><span>${esc(pr.author)}</span><span>${left ? `${left} à relire` : 'tout est relu'}</span></p></div>
+      <button class="btn primary" type="button" data-act="open-group" data-g="${firstOpen}">${Object.keys(S.data.state.viewed).length ? 'Reprendre la lecture' : 'Commencer la lecture'} ${I.right}</button>
+    </div>
     <h3>Review de code</h3>
     ${reviewHtml}
     <h3>Parcours de lecture</h3>
-    <p class="prose">Une ligne par groupe, une colonne par zone du dépôt, un carré par fichier : sa taille suit les lignes modifiées, il se vide une fois relu.</p>
     ${matrixHtml()}
-    <div class="gh-actions"><button class="btn primary" type="button" data-act="open-group" data-g="${firstOpen}">${Object.keys(S.data.state.viewed).length ? 'Reprendre la lecture' : 'Commencer la lecture'} ${I.right}</button></div>
+    <p class="key"><span><i class="dot"></i>à relire</span><span><i class="dot seen"></i>relu</span><span>Un carré par fichier, plus grand quand plus de lignes changent. Un clic y mène.</span></p>
   </section>`
   renderGroups()
   scrollTo(0, 0)
@@ -477,7 +483,7 @@ function gapHtml(gap) {
 function rowHtml(row, lang) {
   const num = (side, value, on) => (value == null ? '<i class="n"></i>' : `<i class="n${on ? ' on' : ''}" data-v="${value}"${on ? ` data-s="${side}" data-l="${value}"` : ''}></i>`)
   if (row.t === 'gap') return gapHtml(row)
-  if (row.t === 'h') return `<div class="hh">${esc(row.s)}</div>`
+  if (row.t === 'h') return `<div class="home-head">${esc(row.s)}</div>`
   if (row.t === '2') {
     const half = (cell, side) => {
       if (!cell) return '<i class="n"></i><code class="emp"></code>'
