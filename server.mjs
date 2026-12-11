@@ -585,6 +585,7 @@ function serve(dir, { open = true } = {}) {
       return { added: added.length, duplicates: findings.length - added.length, justified: merged.filter((item) => item.verdict === 'justified').length, unjustified: merged.filter((item) => item.verdict === 'unjustified').length }
     },
     'POST /session/draft': (query, body) => {
+      const BLOCKING_ISSUE = /^issue\s*\(\s*blocking\s*\)/i
       const bodies = new Map((body.items ?? []).map((item) => [item.id, String(item.body)]))
       const wanted = pending()
       const problems = []
@@ -598,6 +599,9 @@ function serve(dir, { open = true } = {}) {
       const reason = String(body.verdictReason ?? '').trim()
       if (!suggested) problems.push('verdict missing: APPROVE, REQUEST_CHANGES or COMMENT, the one you suggest')
       if (!reason) problems.push('verdictReason missing: why this verdict, in one sentence')
+      // The rule is not left to the model: one blocking issue and the review asks for changes
+      const blocking = [...bodies.values()].filter((text) => BLOCKING_ISSUE.test(text)).length
+      if (blocking && suggested && suggested !== 'REQUEST_CHANGES') problems.push(`verdict must be REQUEST_CHANGES: ${blocking} comment(s) are "issue (blocking)"`)
       if (problems.length) throw refuse(problems)
       state.draft = {
         status: 'ready',

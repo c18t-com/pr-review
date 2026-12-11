@@ -121,7 +121,7 @@ Each `body` follows Conventional Comments, and the server checks it: `label: sub
 - Labels: `praise`, `nitpick`, `suggestion`, `issue`, `todo`, `question`, `thought`, `chore`, `note`. Decorations: `blocking`, `non-blocking`, `if-minor`.
 - Keep the meaning and the tone of the original note. Write in the user's language, unless they wrote their remarks in another one or ask for the team's. If a note is ambiguous, reread `excerpt` and the code rather than invent.
 
-`verdict` is the one you suggest, `verdictReason` says why in one sentence; the page preselects it and the user can change it. `REQUEST_CHANGES` if at least one comment is `blocking`, `APPROVE` if there is no defect to rework (only `praise`, `note`, `nitpick`, `thought`), `COMMENT` otherwise. The user's `instructions` take precedence if they state the verdict wanted.
+`verdict` is the one you suggest, `verdictReason` says why in one sentence; the page preselects it and the user can change it. `REQUEST_CHANGES` as soon as one comment is an `issue (blocking)` (the server refuses any other verdict in that case), `APPROVE` if there is no defect to rework (only `praise`, `note`, `nitpick`, `thought`), `COMMENT` otherwise. The user's `instructions` take precedence if they state the verdict wanted.
 
 The user rereads, corrects, keeps or changes the verdict and publishes from the page.
 
