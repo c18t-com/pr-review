@@ -132,15 +132,16 @@ Each `body` follows Conventional Comments, and the server checks it: `label: sub
 **Be as brief as the point allows.** The author reads the subject and, at most, one or two sentences under it: what is wrong and what you suggest. Everything else that helps but is not needed to act (how you got there, the scenario step by step, a code sketch, the alternatives) goes below, in a block GitHub shows folded: `<details><summary>Details</summary>`, a blank line, the text, a blank line, `</details>`. Write the summary word in the language of the comment. No block when there is nothing more to say: most `praise`, `nitpick` and `note` comments are one line. The overall `body` follows the same rule, without a block.
 
 - Labels: `praise`, `nitpick`, `suggestion`, `issue`, `todo`, `question`, `thought`, `chore`, `note`. Decorations: `blocking`, `non-blocking`, `if-minor`.
+- `posted`, if not empty, carries what others already said on the PR (reviews, comments, open threads: `url`, `author`, `body`, and `path`/`line` for a thread). When an item makes the same point as one of them, about the same code, add `"duplicateOf": "<that url>"` to it and still write its `body`: the page shows the user who already said it, and they decide whether to post it. Never drop or merge an item yourself.
 - Keep the meaning and the tone of the original note. Write in the user's language, unless they wrote their remarks in another one or ask for the team's. If a note is ambiguous, reread `excerpt` and the code rather than invent.
 
 `verdict` is the one you suggest, `verdictReason` says why in one sentence; the page preselects it and the user can change it. `REQUEST_CHANGES` as soon as one comment is an `issue (blocking)` (the server refuses any other verdict in that case), `APPROVE` if there is no defect to rework (only `praise`, `note`, `nitpick`, `thought`), `COMMENT` otherwise. The user's `instructions` take precedence if they state the verdict wanted.
 
 The user rereads, corrects, keeps or changes the verdict and publishes from the page.
 
-### `published` and `server-stopped`
+### `published`, `quit` and `server-stopped`
 
-`published`: give the review's URL to the user. The page stays on its recap and the server stops on its own: run neither `wait` nor `stop` again. `server-stopped`: tell them; running `start` again resumes where they left off.
+`published`: give the review's URL to the user. The page stays on its recap and the server stops on its own: run neither `wait` nor `stop` again. `quit`: the user left from the page and the server stops on its own; stop listening and tell them `start` resumes where they left off. `server-stopped`: tell them; running `start` again resumes where they left off.
 
 ## What the home screen offers for the code review
 

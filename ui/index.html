@@ -44,7 +44,7 @@
       <header class="pr">
         <a id="pr-link" target="_blank" rel="noreferrer"></a>
         <h1 id="pr-title" data-i18n="page.loading"></h1>
-        <p id="pr-meta"></p>
+        <dl id="pr-facts"></dl>
       </header>
 
       <section class="progress" data-i18n-attr="aria-label:progress.label">
@@ -62,10 +62,12 @@
       </details>
 
       <footer>
+        <p id="viewer"></p>
         <p id="session" data-status="connecting">
           <button id="buddy-home" type="button" aria-pressed="true" data-i18n-attr="aria-label:buddy.toggle,title:buddy.toggle"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M11 5H21A8 8 0 0 1 29 13V17.6L32.3 20.4A1.4 1.4 0 0 1 30.6 22.6L29 21.4A8 8 0 0 1 23.2 28.7V29.8A1.2 1.2 0 0 1 22 31H19A1.2 1.2 0 0 1 17.8 29.8V29H14.2V29.8A1.2 1.2 0 0 1 13 31H10A1.2 1.2 0 0 1 8.8 29.8V28.7A8 8 0 0 1 3 21.4L1.4 22.6A1.4 1.4 0 0 1 -0.3 20.4L3 17.6V13A8 8 0 0 1 11 5Z" /></svg></button><span data-i18n="session.connecting"></span></p>
         <div class="actions">
           <button id="finish" class="btn primary" type="button" data-i18n="finish.start"></button>
+          <button id="quit" class="btn icon" type="button" popovertarget="quit-pop" data-i18n-attr="aria-label:quit.label,title:quit.label"></button>
           <button id="help-btn" class="btn icon" type="button" popovertarget="help" data-i18n-attr="aria-label:help.label,title:help.label"></button>
         </div>
       </footer>
@@ -74,6 +76,17 @@
     <main id="main" tabindex="-1"></main>
 
     <div id="cell-pop" popover></div>
+    <dialog id="news" closedby="none" aria-labelledby="news-title">
+      <h2 id="news-title" data-i18n="news.title"></h2>
+      <p data-i18n="news.intro"></p>
+      <ul class="rows activity"></ul>
+      <button class="btn primary" type="button" data-i18n="news.seen"></button>
+    </dialog>
+    <div id="quit-pop" popover>
+      <h2 data-i18n="quit.title"></h2>
+      <p data-i18n="quit.body"></p>
+      <button id="quit-ok" class="btn primary" type="button" data-i18n="quit.confirm"></button>
+    </div>
     <div id="help" popover>
       <h2 data-i18n="help.title"></h2>
       <dl>

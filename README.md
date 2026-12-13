@@ -2,7 +2,9 @@
 
 **Review a GitHub PR with your agent, in a local page.** The agent prepares the reading, you review in the browser, and nothing goes to GitHub before your click.
 
-![Home screen: PR summary, behaviour to look at, code review findings](docs/home.png)
+![Home screen: PR summary and the hot spots to settle](docs/home.png)
+
+**[Try it on a made-up PR](https://c18t-com.github.io/pr-review/demo/)**: the real page, in your browser, nothing to install.
 
 <sub>Screenshots show a made-up PR.</sub>
 
@@ -22,7 +24,8 @@
 | **Hot spots** | What looks fragile, checks not proven and findings kept, is gathered in one list. Settle each one by discussing it, turning it into a remark or setting it aside with a word; you can still publish with some left open. |
 | **A clean review** | Your notes, even rough, are reworded as [Conventional Comments](https://conventionalcomments.org/), with a suggested verdict. Each comment is its subject and one or two sentences, the detail folded under it. You can guide the draft (language, tone, severity), have it rewritten, edit or leave out any comment, then publish as a single review. |
 | **You stay in control** | Nothing is posted or fixed without you. A blocking issue forces "Request changes". |
-| **Reading that shows** | The progress bar has one segment per group. Once published, a recap shows the time read, the files reviewed and your reviews over the last 12 weeks. A mascot follows the session; a click sends it home. |
+| **Others on the PR** | Reviews, comments and threads posted by other people or bots show in the page, checked every minute, and anything new opens in a window that stays until you say you have seen it. In the draft, a comment that repeats one of them is flagged with its author: you decide whether to post it. |
+| **Reading that shows** | The progress bar has one segment per group. Once published, a recap shows the time read, the files reviewed and your reviews over the last 12 weeks. A mascot shows the state of the session; a click lets it roam the page. |
 | **Pick up where you left off** | Reviewed files, remarks and draft are kept: run the skill again to resume. If the PR moved in the meantime, the agent updates the reading for the files that changed. |
 
 ## How it looks
@@ -37,11 +40,11 @@
 
 **3. Read, ask, decide** — questions and verified findings sit on their lines.
 
-![Diff with a question answered by the agent and a verified finding](docs/diff.png)
+![Diff with a question answered by the agent](docs/diff.png)
 
 **4. Publish** — reworded comments and a verdict, sent when you click.
 
-![Review draft with verdict and Conventional Comments](docs/draft.png)
+![Review draft with verdict, Conventional Comments and a comment someone already made](docs/draft.png)
 
 The page follows the browser language (English and French, English as fallback); the agent writes in the language you use with it.
 
@@ -119,7 +122,7 @@ On first launch, the page asks which review commands, models and effort levels t
 
 The server refuses whatever is incomplete and says what to fix, so the result does not depend on the model. `SKILL.md` tells the agent how to write its part.
 
-**Local only.** The server listens on `127.0.0.1`, stops after 30 minutes without an agent listening, and serves the page only with the key in the link the agent gives. The state of a review is readable only by your user.
+**Local only.** The server listens on `127.0.0.1`, stops when you leave the review from the page or after 30 minutes without an agent listening, and serves the page only with the key in the link the agent gives. The state of a review is readable only by your user.
 
 ## Development
 
@@ -129,4 +132,4 @@ node --test test.mjs
 
 `ui/hljs.min.js` is [highlight.js](https://highlightjs.org/) 11.11.1, under the BSD-3-Clause license.
 
-The landing page is `docs/index.html` in English and `docs/fr/index.html` in French, sharing `docs/landing.css`, served by GitHub Pages. `docs/fonts/` holds [Bricolage Grotesque](https://github.com/ateliertriay/bricolage), under the SIL Open Font License 1.1.
+The landing page is `docs/index.html` in English and `docs/fr/index.html` in French, sharing `docs/landing.css`, served by GitHub Pages. It embeds `docs/demo/`: a copy of `ui/` on a made-up PR (`data.json`, and `data.fr.json` for French), with the server and the agent played in the browser by `demo.js`. Run `node demo.mjs` after a change in `ui/` to refresh the copy; the tests fail when it is behind. `docs/fonts/` holds [Bricolage Grotesque](https://github.com/ateliertriay/bricolage), under the SIL Open Font License 1.1.

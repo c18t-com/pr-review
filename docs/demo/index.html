@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title data-i18n="page.title">PR review</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235b3fc4'/%3E%3Cpath d='M9 16.5l5 5 9-10' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="app.css" />
+  </head>
+  <body>
+    <svg id="buddy" viewBox="0 0 32 32" aria-hidden="true">
+      <g class="me">
+        <g class="ride chute"><path d="M2 -12L8 6M30 -12L24 6M16 -12v17" /><path d="M2 -12q14-15 28 0q-3.5-3-7 0q-3.5-3-7 0q-3.5-3-7 0q-3.5-3-7 0z" /></g>
+        <path class="ride rope" d="M16 5V-3000" />
+        <g class="ride balloon"><path d="M16 -7V5" /><ellipse cx="16" cy="-17" rx="8" ry="10" /></g>
+        <g class="ride jet"><path d="M11 30q5 13 10 0q-5 4-10 0z" /><rect x="-1" y="12" width="4" height="12" rx="1.5" /><rect x="29" y="12" width="4" height="12" rx="1.5" /></g>
+        <g class="ride prop"><path d="M16 5V0" /><ellipse cx="16" cy="-0.5" rx="10" ry="1.8" /></g>
+        <path class="limb arm arm-l" d="M3.5 19l-3 2.5" />
+        <path class="limb arm arm-r" d="M28.5 19l3 2.5" />
+        <path class="limb feet" d="M10 29.5h3M19 29.5h3" />
+        <rect class="skin" x="3" y="5" width="26" height="24" rx="8" />
+        <g class="eyes"><circle cx="12" cy="15" r="3.2" /><circle cx="20" cy="15" r="3.2" /><g class="pupils"><circle cx="12" cy="15" r="1.6" /><circle cx="20" cy="15" r="1.6" /></g></g>
+        <path class="shut" d="M9 15.5q3 2 6 0M17 15.5q3 2 6 0" />
+        <path class="joy" d="M9.5 16.5q2.5-4 5 0M17.5 16.5q2.5-4 5 0" />
+        <path class="smile" d="M13 22.5l2 2 4-4" />
+        <path class="flat" d="M13.5 23h5" />
+        <path class="frown" d="M13 24.5q3-3 6 0" />
+        <path class="sadbrow" d="M9 10.5l5-1.5M23 10.5l-5-1.5" />
+        <circle class="oh" cx="16" cy="23" r="2.2" />
+        <text class="zzz" x="26" y="6">z</text>
+        <path class="dizzy" d="M10 13l4 4m0-4l-4 4M18 13l4 4m0-4l-4 4" />
+        <path class="brow" d="M17 9.5l6-2" />
+        <path class="hair" d="M10 5l-1.5-5M14 5l-.5-6M18 5l.5-6M22 5l1.5-5" />
+        <text class="burp" x="24" y="19">o</text>
+        <g class="blush"><circle cx="8" cy="20.5" r="2.2" /><circle cx="24" cy="20.5" r="2.2" /></g>
+        <path class="drop" d="M26.5 8q-2.2 3.2 0 4.4q2.2-1.2 0-4.4z" />
+        <path class="shades" d="M7 12h18v3.5a3.5 3.5 0 0 1-7 0v-1.5h-4v1.5a3.5 3.5 0 0 1-7 0z" />
+        <g class="cap"><path d="M6 8.5q3-9 12-10q8 2 11 9q-5-4-8-3l3 4z" /><circle cx="29" cy="8.5" r="2.2" /></g>
+        <path class="pen" d="M23.5 30.5l6-6" />
+      </g>
+    </svg>
+    <aside id="side">
+      <div id="resize" role="separator" aria-orientation="vertical" data-i18n-attr="aria-label:side.resize.label,title:side.resize.title" tabindex="0"></div>
+      <header class="pr">
+        <a id="pr-link" target="_blank" rel="noreferrer"></a>
+        <h1 id="pr-title" data-i18n="page.loading"></h1>
+        <dl id="pr-facts"></dl>
+      </header>
+
+      <section class="progress" data-i18n-attr="aria-label:progress.label">
+        <p><strong id="pct"></strong> <span id="left"></span></p>
+        <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-labelledby="left"></div>
+      </section>
+
+      <button id="reviewing" type="button" hidden><i></i><span></span></button>
+
+      <nav id="groups" data-i18n-attr="aria-label:groups.label"></nav>
+
+      <details id="fab" hidden>
+        <summary id="fab-btn"></summary>
+        <div id="fab-list"></div>
+      </details>
+
+      <footer>
+        <p id="viewer"></p>
+        <p id="session" data-status="connecting">
+          <button id="buddy-home" type="button" aria-pressed="true" data-i18n-attr="aria-label:buddy.toggle,title:buddy.toggle"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M11 5H21A8 8 0 0 1 29 13V17.6L32.3 20.4A1.4 1.4 0 0 1 30.6 22.6L29 21.4A8 8 0 0 1 23.2 28.7V29.8A1.2 1.2 0 0 1 22 31H19A1.2 1.2 0 0 1 17.8 29.8V29H14.2V29.8A1.2 1.2 0 0 1 13 31H10A1.2 1.2 0 0 1 8.8 29.8V28.7A8 8 0 0 1 3 21.4L1.4 22.6A1.4 1.4 0 0 1 -0.3 20.4L3 17.6V13A8 8 0 0 1 11 5Z" /></svg></button><span data-i18n="session.connecting"></span></p>
+        <div class="actions">
+          <button id="finish" class="btn primary" type="button" data-i18n="finish.start"></button>
+          <button id="quit" class="btn icon" type="button" popovertarget="quit-pop" data-i18n-attr="aria-label:quit.label,title:quit.label"></button>
+          <button id="help-btn" class="btn icon" type="button" popovertarget="help" data-i18n-attr="aria-label:help.label,title:help.label"></button>
+        </div>
+      </footer>
+    </aside>
+
+    <main id="main" tabindex="-1"></main>
+
+    <div id="cell-pop" popover></div>
+    <dialog id="news" closedby="none" aria-labelledby="news-title">
+      <h2 id="news-title" data-i18n="news.title"></h2>
+      <p data-i18n="news.intro"></p>
+      <ul class="rows activity"></ul>
+      <button class="btn primary" type="button" data-i18n="news.seen"></button>
+    </dialog>
+    <div id="quit-pop" popover>
+      <h2 data-i18n="quit.title"></h2>
+      <p data-i18n="quit.body"></p>
+      <button id="quit-ok" class="btn primary" type="button" data-i18n="quit.confirm"></button>
+    </div>
+    <div id="help" popover>
+      <h2 data-i18n="help.title"></h2>
+      <dl>
+        <dt><kbd>j</kbd> <kbd>k</kbd></dt>
+        <dd data-i18n="help.file"></dd>
+        <dt><kbd>v</kbd></dt>
+        <dd data-i18n="help.viewed"></dd>
+        <dt><kbd>n</kbd> <kbd>p</kbd></dt>
+        <dd data-i18n="help.group"></dd>
+        <dt><kbd>e</kbd></dt>
+        <dd data-i18n="help.fold"></dd>
+        <dt><kbd>c</kbd></dt>
+        <dd data-i18n="help.comment"></dd>
+        <dt><kbd>s</kbd></dt>
+        <dd data-i18n="help.split"></dd>
+        <dt><kbd>⌘</kbd> <kbd>↵</kbd></dt>
+        <dd data-i18n="help.submit"></dd>
+        <dt><kbd>Esc</kbd></dt>
+        <dd data-i18n="help.cancel"></dd>
+      </dl>
+      <p data-i18n="help.lines"></p>
+    </div>
+
+    <script src="demo.js"></script>
+    <script src="hljs.min.js"></script>
+    <script src="app.js" type="module"></script>
+  </body>
+</html>

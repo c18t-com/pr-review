@@ -1,8 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { splitPatch, loadPlan, resolveAnchor, reviewOptions, weekCounts } from './server.mjs'
+import { splitPatch, loadPlan, resolveAnchor, reviewOptions, weekCounts, activity, newcomers } from './server.mjs'
 import { parseRows, pairRows, fileZones } from './ui/diff.js'
 import { messages } from './ui/i18n.js'
+import fs from 'node:fs'
+import { demoFiles } from './demo.mjs'
 
 const PATCH = `diff --git a/src/été.go b/src/été.go
 index 1..2 100644
@@ -142,4 +144,18 @@ test('weekCounts: reviews per week over the last 12 weeks, oldest first', () => 
   const days = (count) => new Date(now - count * 864e5).toISOString()
   const weeks = weekCounts([days(0), days(6), days(7), days(83), days(84), days(-1)], now)
   assert.deepEqual([weeks.length, weeks[11], weeks[10], weeks[0], weeks.reduce((sum, count) => sum + count)], [12, 2, 1, 1, 4])
+})
+
+test('activity keeps what says something, newcomers names who posted since', () => {
+  const post = (login, url, more = {}) => ({ author: { login }, body: 'b', createdAt: '2026-01-01', url, ...more })
+  const node = (reviews, comments = [], threads = []) => ({ reviewThreads: { nodes: threads }, reviews: { nodes: reviews }, comments: { nodes: comments } })
+  const before = activity(node([post('bob', 'r1', { state: 'APPROVED' }), post('me', 'r2', { state: 'PENDING' }), post('bob', 'r3', { state: 'COMMENTED', body: ' ' })]))
+  assert.deepEqual(before.reviews.map((review) => review.url), ['r1'])
+  const after = activity(node([post('bob', 'r1', { state: 'APPROVED' }), post('me', 'r4', { state: 'COMMENTED' })], [post('dependabot', 'c1')], [{ path: 'a.go', line: 3, comments: { nodes: [post('eve', 't1'), { author: null, url: 't2' }] } }]))
+  assert.deepEqual(newcomers(before, after, 'me').map((post) => post.url), ['t1', 't2', 'c1'])
+  assert.deepEqual(newcomers(after, after, 'me'), [])
+})
+
+test('the demo on the landing page serves the current page', () => {
+  for (const [name, content] of demoFiles()) assert.equal(fs.readFileSync(new URL(`docs/demo/${name}`, import.meta.url), 'utf8'), content, `docs/demo/${name} is behind ui/: run node demo.mjs`)
 })

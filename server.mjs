@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // pr-review: prepares, serves and publishes an interactive PR review. No dependencies.
 import http from 'node:http'
-import { execFileSync, spawn } from 'node:child_process'
+import { execFile, execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
@@ -82,9 +82,25 @@ export function splitPatch(text) {
 const fullDiff = (meta) =>
   splitPatch(git(meta.repoDir, 'diff', '--no-color', '--no-ext-diff', '-M', meta.mergeBase, meta.headSha))
 
-const THREADS_QUERY = `query($id:ID!){viewer{login} node(id:$id){...on PullRequest{reviewThreads(first:100){nodes{
+const THREADS_QUERY = `query($id:ID!){viewer{login avatarUrl(size:64)} node(id:$id){...on PullRequest{author{login avatarUrl(size:64)} reviewThreads(first:100){nodes{
   id isResolved isOutdated path line startLine diffSide subjectType
-  comments(first:50){nodes{author{login} body createdAt url}}}}}}}`
+  comments(first:50){nodes{author{login avatarUrl(size:64)} body createdAt url}}}}
+  reviews(last:30){nodes{author{login avatarUrl(size:64)} state body createdAt url comments{totalCount}}}
+  comments(last:30){nodes{author{login avatarUrl(size:64)} body createdAt url}}}}}`
+
+// What is posted on the PR: threads in the code, reviews and plain comments. A review that only carries
+// thread comments says nothing more than its threads, and a pending one is not sent yet.
+export const activity = (node) => ({
+  threads: node.reviewThreads.nodes,
+  reviews: node.reviews.nodes.filter((review) => review.state !== 'PENDING' && (review.state !== 'COMMENTED' || review.body.trim())),
+  comments: node.comments.nodes,
+})
+// What appeared between two readings, the viewer's own posts left out: they know what they posted
+export function newcomers(before, after, viewer) {
+  const posts = (all) => [...all.threads.flatMap((thread) => thread.comments.nodes.map((comment) => ({ ...comment, path: thread.path, line: thread.line }))), ...all.reviews, ...all.comments]
+  const known = new Set(posts(before).map((post) => post.url))
+  return posts(after).filter((post) => !known.has(post.url) && post.author?.login !== viewer)
+}
 
 const gql = (query, variables) => {
   try {
@@ -122,9 +138,11 @@ function prepare(arg) {
     repoDir: git(cwd, 'rev-parse', '--show-toplevel').trim(),
     pr: { id: pr.id, number: pr.number, title: pr.title, url: pr.url, author: pr.author.login, base: pr.baseRefName, head: pr.headRefName, state: pr.state, isDraft: pr.isDraft },
     viewer: data.viewer.login,
+    // faces of the two people the page always names; the others come with what they posted
+    avatars: Object.fromEntries([data.viewer, data.node.author].filter(Boolean).map((who) => [who.login, who.avatarUrl])),
     mergeBase,
     headSha,
-    threads: data.node.reviewThreads.nodes,
+    ...activity(data.node),
   }
   meta.files = fullDiff(meta).map(({ patch, ...file }) => file)
   markGenerated(meta)
@@ -380,6 +398,9 @@ function serve(dir, { open = true } = {}) {
     repo: meta.repo,
     pr: meta.pr,
     viewer: meta.viewer,
+    avatars: meta.avatars ?? {},
+    // the name git signs commits with here; without one, the GitHub login
+    user: git(meta.repoDir, 'config', '--default', '', 'user.name').trim() || meta.viewer,
     files: meta.files,
     summary: plan.summary,
     groups: plan.groups,
@@ -388,6 +409,8 @@ function serve(dir, { open = true } = {}) {
     reviewOptions: options,
     explains: plan.explains,
     threads: meta.threads,
+    reviews: meta.reviews ?? [],
+    comments: meta.comments ?? [],
     state: { viewed: state.viewed, items: state.items, findings: state.findings, draft: state.draft, published: state.published },
     session: sessionStatus(),
   })
@@ -396,6 +419,12 @@ function serve(dir, { open = true } = {}) {
     ...state.items.filter((item) => item.kind === 'remark' && !item.published).map((item) => ({ id: item.id, source: 'remark', anchor: item.anchor, text: item.text, excerpt: item.excerpt })),
     ...justified().filter((item) => state.findings[item.id] === 'keep').map((item) => ({ id: item.id, source: 'finding', anchor: { type: 'line', path: item.path, line: item.line, startLine: item.startLine, side: item.side }, text: item.body, excerpt: item.match ?? '' })),
   ]
+
+  // What others already said on the PR, for the draft to spot repeats: open threads, reviews and comments
+  const posted = () =>
+    [...meta.threads.filter((thread) => !thread.isResolved).flatMap((thread) => thread.comments.nodes.map((comment) => ({ ...comment, path: thread.path, line: thread.line }))), ...(meta.reviews ?? []), ...(meta.comments ?? [])]
+      .filter((post) => post.author?.login !== meta.viewer && post.body?.trim())
+      .map((post) => ({ url: post.url, author: post.author?.login ?? '?', ...(post.path ? { path: post.path, line: post.line } : {}), body: post.body.slice(0, 2000) }))
 
   function publish(recap = {}) {
     const draft = state.draft
@@ -551,7 +580,7 @@ function serve(dir, { open = true } = {}) {
     'POST /api/finish': (query, body) => {
       const instructions = String(body.instructions ?? '').trim().slice(0, 4000)
       state.draft = { status: 'pending', verdict: state.draft.verdict }
-      emit({ type: 'finish', instructions, items: pending() })
+      emit({ type: 'finish', instructions, items: pending(), posted: posted() })
       return state.draft
     },
     'POST /api/draft': (query, body) => {
@@ -641,6 +670,10 @@ function serve(dir, { open = true } = {}) {
       const bodies = new Map((body.items ?? []).map((item) => [item.id, String(item.body)]))
       const wanted = pending()
       const problems = []
+      // A repeat is only flagged: the user decides in the page whether the comment is still posted
+      const others = new Map(posted().map((post) => [post.url, post]))
+      const repeats = new Map((body.items ?? []).filter((item) => item.duplicateOf).map((item) => [item.id, String(item.duplicateOf)]))
+      for (const [id, url] of repeats) if (!others.has(url)) problems.push(`item ${id}: duplicateOf must be the url of an entry of "posted"`)
       if (!String(body.body ?? '').trim()) problems.push('body missing: the overall message of the review')
       for (const item of wanted) {
         if (!bodies.has(item.id)) problems.push(`item ${item.id} missing`)
@@ -661,11 +694,17 @@ function serve(dir, { open = true } = {}) {
         verdict: suggested,
         suggested: { verdict: suggested, reason },
         body: String(body.body ?? ''),
-        items: wanted.map((item) => ({ id: item.id, anchor: item.anchor, original: item.text, excerpt: item.excerpt, body: bodies.get(item.id) ?? item.text })),
+        items: wanted.map((item) => ({ id: item.id, anchor: item.anchor, original: item.text, excerpt: item.excerpt, body: bodies.get(item.id) ?? item.text, ...(repeats.has(item.id) ? { duplicate: { url: repeats.get(item.id), author: others.get(repeats.get(item.id)).author } } : {}) })),
       }
       save()
       broadcast('draft', state.draft)
       return { items: state.draft.items.length }
+    },
+    // The user leaves from the page: the listening session is told directly, not through the outbox, so a later `serve` does not replay it
+    'POST /api/quit': () => {
+      waiters.forEach((res) => res.end('[{"type":"quit"}]'))
+      setTimeout(shutdown, 300)
+      return {}
     },
     'POST /session/stop': () => {
       setTimeout(shutdown, 50)
@@ -708,6 +747,7 @@ function serve(dir, { open = true } = {}) {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' })
       res.write(`event: session\ndata: ${JSON.stringify(sessionStatus())}\n\n`)
       pages.add(res)
+      watch()
       return res.on('close', () => pages.delete(res))
     }
     const assets = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/diff.js': ['diff.js', 'text/javascript'], '/i18n.js': ['i18n.js', 'text/javascript'], '/app.css': ['app.css', 'text/css'], '/hljs.min.js': ['hljs.min.js', 'text/javascript'] }
@@ -727,6 +767,30 @@ function serve(dir, { open = true } = {}) {
       send(err.code > 0 ? err.code : 500, { error: err.message })
     }
   })
+
+  // Others post while the review is open: asked every minute without blocking the page, which shows what is new
+  let asking = false
+  const watch = () => {
+    if (asking || !pages.size) return
+    asking = true
+    const child = execFile('gh', ['api', 'graphql', '--input', '-'], { maxBuffer: 1 << 26 }, (err, stdout) => {
+      asking = false
+      let fresh
+      try {
+        fresh = activity(JSON.parse(stdout).data.node)
+      } catch {
+        return // offline or refused: the next round will tell
+      }
+      const before = { threads: meta.threads, reviews: meta.reviews ?? [], comments: meta.comments ?? [] }
+      if (JSON.stringify(fresh) === JSON.stringify(before)) return
+      Object.assign(meta, fresh)
+      writeJson(path.join(dir, 'meta.json'), meta)
+      broadcast('activity', { ...fresh, news: newcomers(before, fresh, meta.viewer) })
+    })
+    child.stdin.on('error', () => {})
+    child.stdin.end(JSON.stringify({ query: THREADS_QUERY, variables: { id: meta.pr.id } }))
+  }
+  setInterval(watch, 60e3).unref()
 
   const shutdown = () => {
     try {
@@ -843,12 +907,13 @@ async function main([command, ...args]) {
           ? `question ${event.id}${event.history ? ' (follow-up, see history)' : ''} about a behaviour check (excerpt: its claim and proof): verify in the whole code base what the user says, see 'question' in SKILL.md. If the verdict or the proof changes, first: ${self} recheck ${dir} ${event.id}  ({"verdict","proof","refs"} as JSON on stdin). Then answer: ${self} answer ${dir} ${event.id}  (answer on stdin)`
           : `question ${event.id}${event.history ? ' (follow-up in a discussion, see history)' : ''}: answer from the code, with a concrete use case, then: ${self} answer ${dir} ${event.id}  (answer on stdin)`,
       review: (event) => `review: have PR ${event.pr} reviewed by the ${event.command} command, with the ${event.model} model and ${event.effort} effort, without posting or fixing anything. If you cannot honour these three choices, send {"error":"…"} to findings.${event.known?.length ? ` ${event.known.length} finding(s) are already in the page (known): send only the new ones.` : ''} Challenge each finding against the existing code, then: ${self} findings ${dir}  (JSON on stdin, see SKILL.md "The code review")`,
-      finish: (event) => `finish: rewrite the ${event.items.length} item(s) as Conventional Comments${event.instructions ? ', following `instructions` (the user\'s guidance for this draft)' : ''}, then: ${self} draft ${dir}  (JSON on stdin, see SKILL.md "The draft")`,
+      finish: (event) => `finish: rewrite the ${event.items.length} item(s) as Conventional Comments${event.instructions ? ', following `instructions` (the user\'s guidance for this draft)' : ''}.${event.posted?.length ? ` ${event.posted.length} post(s) by others are in \`posted\`: an item that says what one of them already says gets "duplicateOf": its url, and the user decides.` : ''} Then: ${self} draft ${dir}  (JSON on stdin, see SKILL.md "The draft")`,
       published: (event) => `published: give ${event.url} to the user. The server stops on its own, stop listening.`,
+      quit: () => 'quit: the user left the review from the page. The server stops on its own, stop listening. Tell them `start` resumes where they left off.',
     }
     const list = JSON.parse(events)
     for (const event of list) console.log(`# ${todo[event.type]?.(event) ?? event.type}`)
-    if (!list.some((event) => event.type === 'published')) console.log(`# Then run it again right away: ${self} wait ${dir}${seconds ? ` --timeout ${seconds}` : ''}`)
+    if (!list.some((event) => ['published', 'quit'].includes(event.type))) console.log(`# Then run it again right away: ${self} wait ${dir}${seconds ? ` --timeout ${seconds}` : ''}`)
     return
   }
   if (command === 'remark') return console.log(await call(dir, 'POST', '/session/remark', { id: args[1], text: stdin().trim() }))

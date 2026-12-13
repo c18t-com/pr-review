@@ -42,7 +42,7 @@
           </div>
 
           <figure class="sheet">
-            <figcaption><span>A made-up PR, as pr-review reads it</span><code>src/orders/create.ts</code></figcaption>
+            <figcaption><code>src/orders/create.ts</code></figcaption>
             <div class="diff" role="img" aria-label="Diff: line 17 stops awaiting the save of the order">
               <div><i>16</i><b> </b><span><span class="k">await</span> wallet.<span class="f">debit</span>(userId, total)</span></div>
               <div class="del"><i>17</i><b>-</b><span><span class="k">const</span> order = <span class="k">await</span> orders.<span class="f">save</span>({ userId, total })</span></div>
@@ -58,30 +58,11 @@
 
       <section class="stage">
         <div class="wrap">
-          <h2>Three steps, one review</h2>
-          <ol class="steps">
-            <li>
-              <div>
-                <h3>Read in the right order</h3>
-                <p>Files grouped by intent, each with its use case.</p>
-              </div>
-              <a class="zoom" href="group.png"><img src="group.png" width="2400" height="1520" alt="A group with its use case and before/after diagrams" /></a>
-            </li>
-            <li>
-              <div>
-                <h3>See what holds</h3>
-                <p>Every claim checked across the whole code base.</p>
-              </div>
-              <a class="zoom" href="checks.png"><img src="checks.png" width="2400" height="1520" loading="lazy" alt="Behaviour checks: contradicted, not proven and proven" /></a>
-            </li>
-            <li>
-              <div>
-                <h3>Publish in one click</h3>
-                <p>Your rough notes become short comments, the detail folded.</p>
-              </div>
-              <a class="zoom" href="draft.png"><img src="draft.png" width="2400" height="1520" loading="lazy" alt="Review draft with verdict and comments" /></a>
-            </li>
-          </ol>
+          <h2>See for yourself</h2>
+          <a class="launch" href="demo/?lang=en">
+            <img src="home.png" width="2400" height="1520" loading="lazy" alt="pr-review home screen: the PR summary and its hot spots" />
+            <span>Launch the demo</span>
+          </a>
         </div>
       </section>
 
@@ -117,18 +98,23 @@
       <a href="https://github.com/c18t-com/pr-review">github.com/c18t-com/pr-review</a>
     </footer>
 
-    <dialog class="lightbox" aria-label="Close"></dialog>
+    <dialog class="player" aria-label="pr-review on a made-up pull request">
+      <header><strong>Demo on a made-up PR</strong><button type="button">Close</button></header>
+      <iframe title="pr-review on a made-up pull request"></iframe>
+    </dialog>
 
     <script>
-      const lightbox = document.querySelector('.lightbox')
-      for (const link of document.querySelectorAll('.zoom'))
-        link.addEventListener('click', (event) => {
-          event.preventDefault()
-          lightbox.replaceChildren(link.querySelector('img').cloneNode())
-          lightbox.showModal()
-        })
-      // Any click closes it: the picture has nothing to interact with
-      lightbox.addEventListener('click', () => lightbox.close())
+      // The demo opens in a large window over the page; without scripts the link opens it on its own
+      const player = document.querySelector('.player')
+      document.querySelector('.launch').addEventListener('click', (event) => {
+        event.preventDefault()
+        player.querySelector('iframe').src = event.currentTarget.href
+        player.showModal()
+      })
+      // the button, or a click outside the window
+      player.addEventListener('click', (event) => (event.target === player || event.target.closest('button')) && player.close())
+      // emptied on close: the next launch starts the review again
+      player.addEventListener('close', () => player.querySelector('iframe').removeAttribute('src'))
       for (const button of document.querySelectorAll('[data-copy]'))
         button.addEventListener('click', async () => {
           await navigator.clipboard.writeText(button.previousElementSibling.textContent)

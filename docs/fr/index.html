@@ -42,7 +42,7 @@
           </div>
 
           <figure class="sheet">
-            <figcaption><span>Une PR inventée, telle que pr-review la lit</span><code>src/orders/create.ts</code></figcaption>
+            <figcaption><code>src/orders/create.ts</code></figcaption>
             <div class="diff" role="img" aria-label="Diff : la ligne 17 n’attend plus l’enregistrement de la commande">
               <div><i>16</i><b> </b><span><span class="k">await</span> wallet.<span class="f">debit</span>(userId, total)</span></div>
               <div class="del"><i>17</i><b>-</b><span><span class="k">const</span> order = <span class="k">await</span> orders.<span class="f">save</span>({ userId, total })</span></div>
@@ -58,30 +58,11 @@
 
       <section class="stage">
         <div class="wrap">
-          <h2>Trois étapes, une review</h2>
-          <ol class="steps">
-            <li>
-              <div>
-                <h3>Lis dans le bon ordre</h3>
-                <p>Les fichiers groupés par intention, chacun avec son cas d’usage.</p>
-              </div>
-              <a class="zoom" href="../group.png"><img src="../group.png" width="2400" height="1520" alt="Un groupe avec son cas d’usage et ses diagrammes avant/après" /></a>
-            </li>
-            <li>
-              <div>
-                <h3>Vois ce qui tient</h3>
-                <p>Chaque affirmation vérifiée dans tout le code.</p>
-              </div>
-              <a class="zoom" href="../checks.png"><img src="../checks.png" width="2400" height="1520" loading="lazy" alt="Vérifications : contredite, non prouvée et prouvée" /></a>
-            </li>
-            <li>
-              <div>
-                <h3>Publie en un clic</h3>
-                <p>Tes notes en vrac deviennent des commentaires courts, le détail replié.</p>
-              </div>
-              <a class="zoom" href="../draft.png"><img src="../draft.png" width="2400" height="1520" loading="lazy" alt="Brouillon de la review avec verdict et commentaires" /></a>
-            </li>
-          </ol>
+          <h2>Vois par toi-même</h2>
+          <a class="launch" href="../demo/?lang=fr">
+            <img src="../home.png" width="2400" height="1520" loading="lazy" alt="Accueil de pr-review : le résumé de la PR et ses points chauds" />
+            <span>Lancer la démo</span>
+          </a>
         </div>
       </section>
 
@@ -117,18 +98,23 @@
       <a href="https://github.com/c18t-com/pr-review">github.com/c18t-com/pr-review</a>
     </footer>
 
-    <dialog class="lightbox" aria-label="Fermer"></dialog>
+    <dialog class="player" aria-label="pr-review sur une pull request inventée">
+      <header><strong>Démo sur une fausse PR</strong><button type="button">Fermer</button></header>
+      <iframe title="pr-review sur une pull request inventée"></iframe>
+    </dialog>
 
     <script>
-      const lightbox = document.querySelector('.lightbox')
-      for (const link of document.querySelectorAll('.zoom'))
-        link.addEventListener('click', (event) => {
-          event.preventDefault()
-          lightbox.replaceChildren(link.querySelector('img').cloneNode())
-          lightbox.showModal()
-        })
-      // Any click closes it: the picture has nothing to interact with
-      lightbox.addEventListener('click', () => lightbox.close())
+      // The demo opens in a large window over the page; without scripts the link opens it on its own
+      const player = document.querySelector('.player')
+      document.querySelector('.launch').addEventListener('click', (event) => {
+        event.preventDefault()
+        player.querySelector('iframe').src = event.currentTarget.href
+        player.showModal()
+      })
+      // the button, or a click outside the window
+      player.addEventListener('click', (event) => (event.target === player || event.target.closest('button')) && player.close())
+      // emptied on close: the next launch starts the review again
+      player.addEventListener('close', () => player.querySelector('iframe').removeAttribute('src'))
       for (const button of document.querySelectorAll('[data-copy]'))
         button.addEventListener('click', async () => {
           await navigator.clipboard.writeText(button.previousElementSibling.textContent)

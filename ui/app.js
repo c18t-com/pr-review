@@ -36,6 +36,7 @@ const I = {
   down: icon('<path d="M8 3v10m-3.5-3.5L8 13l3.5-3.5"/>'),
   expand: icon('<path d="M8 2.5v11M5 5.5l3-3 3 3m-6 5 3 3 3-3"/>'),
   comment: icon('<path d="M2.5 3.5h11V11H8l-3 2.5V11H2.5z"/>'),
+  quit: icon('<path d="M6.5 2.5h-4v11h4M10 5l3 3-3 3M13 8H6"/>'),
   keys: icon('<rect x="1.5" y="4" width="13" height="8" rx="1.5"/><path d="M4.5 7h.01M7 7h.01M9.5 7h.01M12 7h.01M5 9.5h6"/>'),
 }
 
@@ -250,7 +251,7 @@ const PERCHES = 'textarea, .card, .check, .dg, .file, .rows > li, #groups button
 const still = matchMedia('(prefers-reduced-motion: reduce)')
 let perch = null
 let wish = 0
-let off = localStorage.prrBuddy === 'off' // kept home by a click on its place: it only shows the session
+let off = localStorage.prrBuddy !== 'on' // home unless a click on its place let it roam: there it only shows the session
 
 let glum = false // sent home: it drags its feet
 
@@ -1153,6 +1154,7 @@ function showHome() {
       <button class="btn primary" type="button" data-act="open-group" data-g="${firstOpen}">${Object.keys(S.data.state.viewed).length ? t('home.resume') : t('home.start')} ${I.right}</button>
     </div>
     ${hotHtml()}
+    ${activityHtml()}
     <h3>${t('review.title')}</h3>
     ${reviewHtml}
     <h3>${t('home.path')}</h3>
@@ -1162,6 +1164,36 @@ function showHome() {
   renderGroups()
   scrollTo(0, 0)
 }
+
+// Reviews and comments others left on the PR; their threads are in the files, where they apply
+function activityHtml() {
+  const posts = [...S.data.reviews, ...S.data.comments.map((comment) => ({ ...comment, state: 'COMMENT' }))]
+    .filter((post) => post.author?.login !== S.data.viewer)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  if (!posts.length) return ''
+  return `<h3 id="activity">${t('activity.title')}</h3>
+    <p class="prose">${t('activity.intro')}</p>
+    <ul class="rows activity">${posts.map(postRow).join('')}</ul>`
+}
+// Faces come from GitHub when it gave one; a picture that does not load just goes away
+function face(login) {
+  const { threads, reviews, comments, avatars } = S.data
+  const posts = [...threads.flatMap((thread) => thread.comments.nodes), ...reviews, ...comments]
+  const url = avatars[login] ?? posts.find((post) => post.author?.login === login)?.author.avatarUrl
+  return url ? `<img class="face" src="${esc(url)}" alt="" width="20" height="20" loading="lazy" onerror="this.remove()" />` : ''
+}
+// One post by someone else: who, what kind, when, where in the code if it is a thread comment
+const postRow = (post) =>
+  `<li><div><p class="where">${face(post.author?.login)}<b>${esc(post.author?.login ?? t('thread.deleted'))}</b> <span class="tag">${t(`activity.${post.state ?? 'COMMENT'}`)}</span> <time>${new Date(post.createdAt).toLocaleDateString(lang, { day: 'numeric', month: 'short' })}</time>${post.path ? ` · ${esc(post.path)}${post.line ? ` L${post.line}` : ''}` : ''}${post.comments?.totalCount ? ` · ${plural('activity.inline', post.comments.totalCount)}` : ''}</p><div class="body">${md(post.body)}</div></div><a class="btn" href="${esc(post.url)}" target="_blank" rel="noreferrer">${t('activity.open')}</a></li>`
+
+// What others just posted stays in front of the user until they say they have seen it
+const news = $('#news')
+// Escape is not an answer: a browser that closes it anyway sees it come back while posts are left
+news.addEventListener('close', () => $('li', news) && news.showModal())
+$('button', news).addEventListener('click', () => {
+  $('ul', news).replaceChildren()
+  news.close()
+})
 
 function updateAllLabel() {
   const label = $('[data-act="all"] span', main)
@@ -1340,7 +1372,7 @@ function threadCard(thread) {
   const state = thread.isResolved ? t('thread.resolved') : thread.isOutdated ? t('thread.outdated') : ''
   return h(`<article class="card thread" data-thread="${esc(thread.id)}"><details ${thread.isResolved ? '' : 'open'}>
     <summary><span class="tag">${t('thread.title')}</span>${state ? `<span class="state">${state}</span>` : ''}<span class="who">${plural('thread.messages', comments.length)}</span></summary>
-    ${comments.map((comment) => `<div class="msg"><p class="by"><b>${esc(comment.author?.login ?? t('thread.deleted'))}</b> <time>${new Date(comment.createdAt).toLocaleDateString(lang, { day: 'numeric', month: 'short' })}</time></p><div class="body">${md(comment.body)}</div></div>`).join('')}
+    ${comments.map((comment) => `<div class="msg"><p class="by">${face(comment.author?.login)}<b>${esc(comment.author?.login ?? t('thread.deleted'))}</b> <time>${new Date(comment.createdAt).toLocaleDateString(lang, { day: 'numeric', month: 'short' })}</time></p><div class="body">${md(comment.body)}</div></div>`).join('')}
     <div class="acts"><button class="btn" type="button" data-act="reply">${t('thread.reply')}</button></div>
   </details></article>`)
 }
@@ -1838,6 +1870,8 @@ $('#groups').addEventListener('click', (event) => {
   if (button) button.dataset.g === 'home' ? showHome() : showGroup(+button.dataset.g)
 })
 $('#finish').addEventListener('click', () => finish())
+// Everything is already saved: leaving only stops the server, the skill resumes from here
+$('#quit-ok').addEventListener('click', () => api('/api/quit', {}).then(() => ($('#quit-pop').hidePopover(), setSession('down')), (err) => toast(t('error.save', { error: err.message }), { error: true })))
 $('#cell-pop').addEventListener('click', (event) => {
   const button = event.target.closest('[data-path]')
   if (!button) return
@@ -2024,7 +2058,8 @@ function showDraft(publishedUrl, recap) {
         <header><span class="where">${esc(label(item.anchor))}</span><span class="sp"></span><label><input type="checkbox" class="keep" ${item.drop ? '' : 'checked'} /> ${t('draft.include')}</label></header>
         ${item.excerpt ? `<pre class="excerpt">${esc(item.excerpt)}</pre>` : ''}
         <textarea rows="3" aria-label="${t('draft.comment')}">${esc(item.body)}</textarea>
-        <p class="orig">${t('draft.original', { text: esc(item.original) })}</p></article>`,
+        <p class="orig">${t('draft.original', { text: esc(item.original) })}</p>
+        ${item.duplicate ? `<p class="dup">${face(item.duplicate.author)}${t('draft.duplicate', { author: esc(item.duplicate.author) })} <a href="${esc(item.duplicate.url)}" target="_blank" rel="noreferrer">${t('activity.open')}</a><span class="sp"></span><button class="btn" type="button" data-act="drop-dup">${t('draft.skip')}</button></p>` : ''}</article>`,
       )
       .join('')}
     <p class="sending" role="status"></p>
@@ -2047,6 +2082,13 @@ function showDraft(publishedUrl, recap) {
   sum()
   let timer
   form.addEventListener('submit', (event) => event.preventDefault())
+  // Already said by someone else: the user confirms it should not be posted again
+  form.addEventListener('click', (event) => {
+    const keep = event.target.closest('[data-act="drop-dup"]')?.closest('.d-item').querySelector('.keep')
+    if (!keep) return
+    keep.checked = false
+    keep.dispatchEvent(new Event('input', { bubbles: true }))
+  })
   form.addEventListener('input', (event) => {
     sum()
     if (event.target.name === 'instructions') return
@@ -2094,6 +2136,20 @@ async function publish(button) {
 
 // ---------- Startup and server events ----------
 
+// The PR at a glance, in the side panel
+function renderFacts() {
+  const { repo, pr, files, threads } = S.data
+  const size = (key) => files.reduce((total, file) => total + (file[key] ?? 0), 0)
+  $('#pr-facts').innerHTML = [
+    ['owner', esc(repo.split('/')[0])],
+    ['author', face(pr.author) + esc(pr.author)],
+    ['branch', t('pr.into', { head: esc(pr.head), base: esc(pr.base) })],
+    ['size', `<b class="a">+${size('add')}</b> <b class="d">−${size('del')}</b> · ${plural('files', files.length)}`],
+    ['state', t(`pr.state.${pr.isDraft ? 'DRAFT' : pr.state}`)],
+    ...(threads.length ? [['threads', threads.length]] : []),
+  ].map(([key, value]) => `<dt>${t(`pr.${key}`)}</dt><dd>${value}</dd>`).join('')
+}
+
 function listen() {
   const source = new EventSource(`/api/events?key=${KEY}`)
   let lost = false
@@ -2136,6 +2192,17 @@ function listen() {
     if (S.view === 'review') $$('.file', main).forEach((card) => (card.dataset.loaded ? placeInline(card) : updateCounts(card)))
     toast(plural('toast.reviewDone', S.data.findings.length))
   })
+  // Someone else posted on the PR: show it, the user decides what to do with it
+  source.addEventListener('activity', (event) => {
+    const { news: posts, ...fresh } = JSON.parse(event.data)
+    Object.assign(S.data, fresh)
+    renderFacts()
+    if (S.view === 'home') showHome()
+    if (S.view === 'review') $$('.file', main).forEach((card) => (card.dataset.loaded ? placeInline(card) : updateCounts(card)))
+    if (!posts.length) return
+    $('ul', news).insertAdjacentHTML('afterbegin', posts.map(postRow).join(''))
+    if (!news.open) news.showModal()
+  })
   source.addEventListener('draft', (event) => {
     S.data.state.draft = JSON.parse(event.data)
     updateFinish()
@@ -2165,6 +2232,7 @@ function localize() {
 async function init() {
   localize()
   $('#help-btn').innerHTML = I.keys
+  $('#quit').innerHTML = I.quit
   if (!/Mac|iPhone|iPad/.test(navigator.platform)) $$('#help kbd').forEach((key) => key.textContent === '⌘' && (key.textContent = 'Ctrl'))
   try {
     S.data = await api('/api/review')
@@ -2181,7 +2249,8 @@ async function init() {
   $('#pr-link').textContent = `${repo} #${pr.number}`
   $('#pr-link').href = pr.url
   $('#pr-title').textContent = pr.title
-  $('#pr-meta').textContent = t('pr.meta', { author: pr.author, head: pr.head, base: pr.base })
+  renderFacts()
+  $('#viewer').innerHTML = face(S.data.viewer) + t('viewer.as', { viewer: esc(S.data.user) })
   setSession(S.data.session)
   $('#buddy').toggleAttribute('data-night', night())
   $('#buddy').toggleAttribute('data-off', off)
