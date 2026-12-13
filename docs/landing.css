@@ -585,3 +585,48 @@ footer {
     align-items: center;
   }
 }
+
+/* Under a finger: the window's way out as tall as a fingertip */
+@media (pointer: coarse) {
+  .player button {
+    min-height: 2.75rem;
+    padding-inline: 1.125rem;
+  }
+}
+@media (max-width: 36rem) {
+  /* The mark and both links hold on one line */
+  .top nav span {
+    display: none;
+  }
+  /* The command wraps on its full width, its button under it */
+  .cmd {
+    flex-direction: column;
+  }
+  .actions .cmd pre {
+    align-self: stretch;
+  }
+  .cmd button {
+    min-height: 2.75rem;
+  }
+  .actions .go {
+    flex: 1;
+    justify-content: center;
+  }
+  /* The picture keeps its left side, large enough to be read */
+  .stage .launch img {
+    aspect-ratio: 1;
+    object-fit: cover;
+    object-position: left top;
+  }
+  .claim {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+    gap: 0.375rem;
+  }
+  /* The demo takes the whole screen: a margin around it would only cost it room */
+  .player {
+    width: 100vw;
+    height: 100dvh;
+    border-radius: 0;
+  }
+}

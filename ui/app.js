@@ -43,7 +43,8 @@ const I = {
 const BIG = 1500 // changed lines beyond which a diff only loads on demand
 const CHUNK = 300 // diff lines laid out per frame
 const main = $('#main')
-const S = { data: null, files: new Map(), group: 0, view: 'review', split: localStorage.prrSplit === '1', session: 'away' }
+// shortcut: narrowness is read once at load, so a window narrowed while side by side keeps two columns; listen to the query if that matters
+const S = { data: null, files: new Map(), group: 0, view: 'review', split: localStorage.prrSplit === '1' && !matchMedia('(max-width: 40rem)').matches, session: 'away' }
 
 // The key comes in the fragment of the link given by the session; without it, the server rejects every request
 const fragment = /^#[0-9a-f]{32}$/.test(location.hash) ? location.hash.slice(1) : ''

@@ -1036,6 +1036,39 @@ main:has([data-act='split'][aria-pressed='true']) {
     touch-action: none;
   }
 }
+/* Under a finger: controls as tall as a fingertip, and no keyboard to list shortcuts for */
+@media (pointer: coarse) {
+  .btn {
+    min-height: 2.5rem;
+  }
+  .btn.icon {
+    min-width: 2.5rem;
+  }
+  .vw,
+  #fab-btn,
+  summary {
+    min-height: 2.5rem;
+  }
+  .g {
+    padding-block: 0.625rem;
+  }
+  .tw {
+    padding: 0.625rem;
+  }
+  /* Under 16px, iOS zooms the page in on every field it focuses */
+  textarea,
+  input,
+  select {
+    font-size: 1rem;
+  }
+  .seg button,
+  .seg label span {
+    padding: 0.5rem 0.75rem;
+  }
+  #help-btn {
+    display: none;
+  }
+}
 .n:focus-visible {
   outline-offset: -2px;
 }
@@ -1580,11 +1613,25 @@ kbd {
     border-right: 0;
     border-bottom: 1px solid var(--line);
   }
+  /* The bar stays on screen: it keeps the title, the progress and the way out, nothing else */
   #resize,
-  .pr p,
+  #pr-facts,
+  #viewer,
   #session span,
   #groups ul {
     display: none;
+  }
+  #finish {
+    white-space: nowrap;
+  }
+  .progress p {
+    white-space: nowrap;
+  }
+  /* the percentage and the bar say it already: the count gives way first */
+  #left {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .pr {
     grid-column: 1 / -1;
@@ -1632,6 +1679,8 @@ kbd {
   /* Groups in one scrolling row: number and count, the title only for the current one */
   #groups {
     grid-area: 4 / 1 / auto / -1;
+    /* holds the hidden titles: left to the page, they widen it past the screen */
+    position: relative;
     display: flex;
     gap: 0.25rem;
     padding: 0 0.5rem 0.5rem;
@@ -2459,6 +2508,48 @@ h2 .num {
   box-shadow: inset 0 0 0 1.5px var(--muted);
 }
 @media (max-width: 40rem) {
+  /* The title gets its own line under the PR link, instead of three letters next to it */
+  .pr {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .pr h1 {
+    flex-basis: 100%;
+  }
+  .bar-top {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .pager {
+    white-space: nowrap;
+  }
+  /* Two columns of code do not fit a phone: the diff stays unified, see S.split */
+  .bar-top .seg {
+    display: none;
+  }
+  /* A file's path on its own line, whole; its state and its controls under it */
+  .fh {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    row-gap: 0.25rem;
+  }
+  .fh .path {
+    flex-basis: calc(100% - 2.75rem);
+  }
+  /* A row's button goes under its text when both no longer fit side by side */
+  .rows li {
+    flex-wrap: wrap;
+    gap: 0.5rem 0.75rem;
+  }
+  .rows li > div {
+    flex-basis: 12rem;
+  }
+  .rows li > .btn {
+    margin-left: auto;
+  }
+  .matrix tbody th {
+    min-width: 10.5rem;
+  }
   .opt {
     grid-template-columns: minmax(0, 1fr);
     gap: 0.25rem;
