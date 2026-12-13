@@ -100,6 +100,24 @@ const openItems = () => S.data.state.items.filter((item) => !item.published)
 
 // ---------- Sidebar ----------
 
+let finished = null // the groups fully reviewed at the last look
+
+// A group just got its last file reviewed: its segment and its tick bounce, and a toast offers what comes next.
+function milestone(index) {
+  const lively = !matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (lively) {
+    $('.bar').children[index].animate([{ scale: '1 1' }, { scale: '1 2.6' }, { scale: '1 1' }], { duration: 500, easing: 'ease-out' })
+    $(`#groups [data-g="${index}"] .gc`)?.animate([{ scale: '0.3' }, { scale: '1.5' }, { scale: '1' }], { duration: 450, easing: 'ease-out' })
+  }
+  // after the click that caused it: the bottom button already goes to the next group by itself
+  setTimeout(() => {
+    if (S.view !== 'review' || S.group !== index) return
+    const next = S.data.groups.findIndex((group) => group.files.some((file) => !viewed(file.path)))
+    if (next < 0) return toast(t('milestone.all'), { action: $('#finish').textContent, run: () => $('#finish').click() })
+    toast(t('milestone.group', { n: index + 1 }), { action: `${t('milestone.next', { title: S.data.groups[next].title })} →`, run: () => showGroup(next) })
+  })
+}
+
 function updateProgress() {
   const total = S.data.files.length
   const done = S.data.files.filter((file) => viewed(file.path)).length
@@ -107,10 +125,23 @@ function updateProgress() {
   const left = total - done
   $('#pct').textContent = t('percent', { count: pct })
   $('#left').textContent = left ? plural('progress.left', left, { total }) : t('progress.done')
-  $('#bar').style.transform = `scaleX(${pct / 100})`
+  // one segment per group, as wide as its share of the changed lines, filled as its files get reviewed
+  const lines = new Map(S.data.files.map((file) => [file.path, file.add + file.del]))
+  const bar = $('.bar')
+  if (bar.children.length !== S.data.groups.length) bar.innerHTML = S.data.groups.map((group, index) => `<i style="flex:${Math.max(1, group.files.reduce((sum, file) => sum + (lines.get(file.path) ?? 0), 0))};${tint(index)}"></i>`).join('')
+  const full = new Set()
+  S.data.groups.forEach((group, index) => {
+    const seen = group.files.filter((file) => viewed(file.path)).length
+    bar.children[index].style.setProperty('--p', group.files.length ? seen / group.files.length : 1)
+    if (seen === group.files.length) full.add(index)
+  })
+  const fresh = finished ? [...full].filter((index) => !finished.has(index)) : []
+  finished = full
+  cheerBuddy(done)
   $('.bar').setAttribute('aria-valuenow', pct)
   document.title = `${t('percent', { count: pct })} · #${S.data.pr.number} ${S.data.pr.title}`
   renderGroups()
+  fresh.forEach(milestone)
 }
 
 // Visible in the sidebar whatever the view, as long as the code review is running.
@@ -194,6 +225,8 @@ function renderGroups() {
 }
 
 function updateFinish() {
+  $('#buddy').dataset.view = S.view
+  sitBuddy() // the page was redrawn: its perch may be gone
   const status = S.data.state.draft.status
   const button = $('#finish')
   button.textContent = status === 'ready' ? t('finish.view') : status === 'pending' ? t('finish.pending') : t('finish.start')
@@ -202,9 +235,643 @@ function updateFinish() {
 }
 
 function setSession(status) {
+  if (S.session === 'busy' && status === 'listening') showFace('joy', 1200) // Claude is done
   S.session = status
   $('#session').dataset.status = status
+  $('#buddy').dataset.status = status
+  setFace()
   $('#session span').textContent = t(`session.${status}`)
+}
+
+// ---------- Mascot ----------
+
+// It perches on the top right corner of what the pointer or the focus is on, and goes home to the footer otherwise.
+const PERCHES = 'textarea, .card, .check, .dg, .file, .rows > li, #groups button, #finish'
+const still = matchMedia('(prefers-reduced-motion: reduce)')
+let perch = null
+let wish = 0
+let off = localStorage.prrBuddy === 'off' // kept home by a click on its place: it only shows the session
+
+let glum = false // sent home: it drags its feet
+
+function toggleBuddy(next) {
+  localStorage.prrBuddy = next ? 'off' : 'on'
+  $('#buddy-home').setAttribute('aria-pressed', !next)
+  clearTimeout(wish)
+  perch = roam = passing = null
+  dozing = false
+  delete $('#buddy').dataset.ride
+  delete $('#buddy').dataset.prop
+  off = false
+  if (next) {
+    // sent home, it trudges back, sad, and only then goes still
+    glum = true
+    sitBuddy()
+    glum = false
+    const trip = $('#buddy').getAnimations()[0]?.effect.getTiming().duration ?? 0
+    showFace('sad', trip + 1500)
+    setTimeout(() => off && $('#buddy').setAttribute('data-off', ''), trip + 1500)
+  } else {
+    $('#buddy').removeAttribute('data-off')
+    showFace('joy', 1200)
+    actBuddy(JUMP)
+  }
+  off = next
+}
+
+// Where it really is, pose included, even in mid-air.
+function buddyNow() {
+  const style = getComputedStyle($('#buddy'))
+  const [left = 0, top = 0] = style.translate === 'none' ? [] : style.translate.split(' ').map(parseFloat)
+  return { left, top: top + (parseFloat(style.top) || 0), scale: style.scale === 'none' ? '1 1' : style.scale, rotate: style.rotate === 'none' ? '0deg' : style.rotate }
+}
+
+let roam = null // a spot of its own: on the floor after a fall, or after fleeing
+let pointer = [0, 0]
+let scrolled = 0
+let burst = 0 // pixels scrolled in one go
+let perchTop = 0 // where its perch was at the last look: how far a scroll carries it
+
+// nudge: pushed along by the caret, it shifts by small steps without hopping
+function sitBuddy(nudge) {
+  const box = perch?.isConnected ? perch.getBoundingClientRect() : null
+  const seen = box && box.bottom > 0 && box.top < innerHeight && box.width
+  if (box?.width && !seen) return // scrolled away with its perch: it stays on it
+  if (!seen) perch = null
+  const home = $('#buddy-home').getBoundingClientRect()
+  const next = seen ? [Math.min(box.right - 10, innerWidth - 30), Math.max(box.top - 20, 4)] : (roam ?? [home.left, home.top])
+  const now = buddyNow()
+  const placed = $('#buddy').style.translate
+  if (placed && !still.matches && Math.hypot(next[0] - now.left, next[1] - now.top) > (nudge === true ? 40 : 3)) hopBuddy(now, next)
+  $('#buddy').style.translate = `${Math.round(next[0])}px ${Math.round(next[1])}px`
+}
+
+// A big scroll shakes it off its perch. Scrolling down, it goes down to the bottom of the window: a tumble, a parachute
+// or a rope. Scrolling up, it goes up to the top: a balloon, a jetpack or a propeller hat, which it keeps while up there.
+function rideBuddy(down) {
+  const buddy = $('#buddy')
+  const now = buddyNow()
+  const left = Math.max(14, Math.min(now.left, innerWidth - 44))
+  const rides = down ? ['tumble', 'chute', 'rope'] : ['balloon', 'jet', 'prop']
+  const ride = rides[Math.floor(Math.random() * rides.length)]
+  const to = down ? innerHeight - 32 : ride === 'jet' ? 10 : 34
+  const from = down ? (now.top > to ? -30 : Math.max(now.top, -30)) : now.top < to ? innerHeight + 10 : Math.min(now.top, innerHeight + 10)
+  const far = Math.abs(to - from)
+  perch = null
+  roam = [left, to]
+  buddy.getAnimations().forEach((anim) => anim.cancel())
+  buddy.style.top = ''
+  buddy.style.translate = `${Math.round(left)}px ${to}px`
+  if (still.matches) return
+  buddy.dataset.ride = ride
+  const at = (top, side = 0) => `${left + side}px ${top}px`
+  // a swaying path, for whatever hangs from something
+  const sway = (reach, swings, tilt) => Array.from({ length: 17 }, (_, step) => ({ translate: at(from + ((to - from) * step) / 16, Math.sin((step / 16) * swings * Math.PI * 2) * reach), rotate: `${Math.cos((step / 16) * swings * Math.PI * 2) * tilt}deg`, scale: '1 1' }))
+  const land = (time) => [
+    { translate: at(to), rotate: '0deg', scale: '1.2 0.75', easing: 'ease-out', time },
+    { translate: at(to), rotate: '0deg', scale: '1 1', time: time + 200 },
+  ]
+  const play = (frames, total, face, easing = 'linear') => {
+    buddy.animate(frames.map(({ time, ...frame }) => (time == null ? frame : { ...frame, offset: time / total })), { duration: total, easing })
+    showFace(face, total)
+    return total
+  }
+  const fall = Math.min(750, 300 + far * 0.6)
+  const spin = now.left > innerWidth / 2 ? -1 : 1
+  const time = {
+    tumble: () => {
+      setTimeout(() => showFace('dizzy', 2200), fall)
+      return play(
+        [
+          { translate: at(from), rotate: '0deg', scale: '1 1', easing: 'cubic-bezier(0.5, 0, 1, 0.6)', time: 0 },
+          { translate: at(to), rotate: `${spin * 340}deg`, scale: '0.9 1.15', easing: 'ease-out', time: fall },
+          { translate: at(to), rotate: `${spin * 360}deg`, scale: '1.35 0.55', easing: 'ease-out', time: fall + 90 },
+          { translate: at(to - 22), rotate: `${spin * 360}deg`, scale: '0.92 1.1', easing: 'ease-in', time: fall + 270 },
+          { translate: at(to), rotate: `${spin * 360}deg`, scale: '1.2 0.75', easing: 'ease-out', time: fall + 440 },
+          { translate: at(to - 6), rotate: `${spin * 360}deg`, scale: '0.98 1.03', easing: 'ease-in', time: fall + 540 },
+          { translate: at(to), rotate: `${spin * 360}deg`, scale: '1 1', time: fall + 640 },
+        ],
+        fall + 640,
+        'wow',
+      )
+    },
+    chute: () => play(sway(12, 2.5, 9), Math.min(3200, 1300 + far * 2.5), 'joy'),
+    // lowered in jerks, like a window cleaner
+    rope: () => play(sway(3, 3, 4), Math.min(3000, 1200 + far * 2.2), 'look', 'steps(6, jump-none)'),
+    balloon: () => play(sway(10, 2, 7), Math.min(3400, 1400 + far * 2.6), 'joy', 'ease-out'),
+    prop: () => play(sway(5, 4, 5), Math.min(2400, 1000 + far * 1.6), 'joy', 'ease-in-out'),
+    // it shoots up and bumps its head on the top of the window
+    jet: () =>
+      play(
+        [
+          { translate: at(from), rotate: '0deg', scale: '1.15 0.8', easing: 'cubic-bezier(0.6, 0, 1, 0.5)', time: 0 },
+          { translate: at(2), rotate: '0deg', scale: '0.85 1.2', easing: 'ease-out', time: 250 + far * 0.5 },
+          { translate: at(0), rotate: '0deg', scale: '1.3 0.65', easing: 'ease-in-out', time: 330 + far * 0.5 },
+          { translate: at(to + 8), rotate: '0deg', scale: '0.95 1.05', easing: 'ease-in-out', time: 560 + far * 0.5 },
+          { translate: at(to), rotate: '0deg', scale: '1 1', time: 800 + far * 0.5 },
+        ],
+        800 + far * 0.5,
+        'wow',
+      ),
+  }[ride]()
+  // on the ground, it lets go of what brought it down
+  if (down) setTimeout(() => buddy.dataset.ride === ride && delete buddy.dataset.ride, time)
+}
+
+// It gets there in a few hops: it crouches, jumps in an arc, lands squashed, then settles.
+function hopBuddy(from, [toX, toY]) {
+  const buddy = $('#buddy')
+  const flying = buddy.getAnimations().length > 0
+  buddy.getAnimations().forEach((anim) => anim.cancel())
+  buddy.style.top = ''
+  const far = Math.hypot(toX - from.left, toY - from.top)
+  const hops = glum ? Math.min(10, Math.max(2, Math.round(far / 60))) : Math.min(5, Math.max(1, Math.round(far / 130)))
+  const lean = `${Math.sign(toX - from.left) * (glum ? 5 : 10)}deg`
+  const [crouch, stretch, squash] = glum ? ['1.04 0.95', '1 1', '1.06 0.93'] : ['1.18 0.78', '0.92 1.12', '1.2 0.76']
+  const at = (part, lift = 0) => `${from.left + (toX - from.left) * part}px ${from.top + (toY - from.top) * part - lift}px`
+  const height = glum ? 4 : Math.min(26, 10 + far / hops / 5)
+  // it starts from its current pose: a change of mind in mid-air bends the jump instead of restarting it
+  const frames = [{ translate: at(0), scale: from.scale, rotate: from.rotate, easing: 'ease-in-out' }]
+  for (let hop = 0; hop < hops; hop++) {
+    if (hop || !flying) frames.push({ translate: at(hop / hops), scale: crouch, rotate: glum ? lean : '0deg', easing: 'ease-out', span: 0.6 })
+    frames.push(
+      { translate: at((hop + 0.5) / hops, height), scale: stretch, rotate: lean, easing: 'ease-in', span: 1 },
+      { translate: at((hop + 1) / hops), scale: squash, rotate: glum ? lean : '0deg', easing: 'ease-out', span: 1 },
+    )
+  }
+  frames.push({ translate: at(1), scale: '0.95 1.07', rotate: '0deg', easing: 'ease-in-out', span: 0.8 }, { translate: at(1), scale: '1 1', rotate: '0deg', span: 0.8 })
+  const total = frames.reduce((sum, frame) => sum + (frame.span ?? 0), 0)
+  let passed = 0
+  for (const frame of frames) {
+    passed += frame.span ?? 0
+    frame.offset = passed / total
+    delete frame.span
+  }
+  // a scroll in mid-air shifts the whole jump (see the scroll listener); once landed, the shift joins its position
+  buddy.animate(frames, { duration: total * (glum ? Math.min(260, 5000 / total) : 125) }).onfinish = () => {
+    const [left, top] = buddy.style.translate.split(' ').map(parseFloat)
+    buddy.style.translate = `${left}px ${Math.round(top + (parseFloat(buddy.style.top) || 0))}px`
+    buddy.style.top = ''
+  }
+  if (hops > 2 && !glum) showFace('wow', total * 100) // a long trip is a thrill
+}
+
+// It does not chase every hover: it goes once the pointer has settled somewhere.
+function moveBuddy(target) {
+  const field = document.activeElement?.matches?.('textarea, input:not([type=checkbox], [type=radio])') ? document.activeElement.getBoundingClientRect() : null
+  const typing = field && field.bottom > 0 && field.top < innerHeight ? document.activeElement : null
+  const next = (typing ?? target)?.closest?.(PERCHES)
+  clearTimeout(wish)
+  if (off || act || !next || next === perch) return
+  wish = setTimeout(() => {
+    const box = next.getBoundingClientRect()
+    if (box.bottom < 0 || box.top > innerHeight) return // scrolled away in the meantime
+    perch = next
+    perchTop = next.getBoundingClientRect().top
+    roam = null
+    delete $('#buddy').dataset.ride
+    sitBuddy()
+    // Friday evening: a glance at its watch before yet another file
+    const today = new Date()
+    if (next.matches('.file') && today.getDay() === 5 && today.getHours() >= 17) {
+      showFace('look', 1600)
+      actBuddy([{ rotate: '0deg' }, { rotate: '-14deg' }, { rotate: '-14deg' }, { rotate: '0deg' }], 1400)
+    }
+  }, 350)
+}
+
+// Its face: a passing expression first, else its mood.
+let passing = null
+let passingEnd = 0
+let dozing = false
+let lastStir = Date.now()
+let reviewed = null
+
+function setFace() {
+  const all = S.data && S.data.files.every((file) => viewed(file.path))
+  $('#buddy').dataset.face = passing ?? (dozing ? 'sleep' : S.session === 'busy' ? 'think' : all ? 'joy' : 'calm')
+}
+
+function showFace(name, time) {
+  if (off) return
+  passing = name
+  clearTimeout(passingEnd)
+  passingEnd = setTimeout(() => {
+    passing = null
+    setFace()
+  }, time)
+  setFace()
+}
+
+const actBuddy = (frames, duration = 700) => off || still.matches || $('#buddy .me').animate(frames, { duration, easing: 'ease-in-out' })
+const JUMP = [{ scale: '1 1', translate: '0 0' }, { scale: '1.12 0.85', translate: '0 0' }, { scale: '0.94 1.08', translate: '0 -6px' }, { scale: '1.1 0.88', translate: '0 0' }, { scale: '1 1', translate: '0 0' }]
+
+// A file reviewed: it cheers. The last one: it spins.
+function cheerBuddy(count) {
+  if (reviewed != null && count > reviewed) {
+    showFace('joy', 1500)
+    actBuddy(count === S.data.files.length ? [{ rotate: '0deg', translate: '0 0' }, { rotate: '180deg', translate: '0 -9px' }, { rotate: '360deg', translate: '0 0' }] : JUMP, 800)
+  }
+  reviewed = count
+  setFace()
+}
+
+// Any sign of the user wakes it up with a start.
+function stirBuddy() {
+  lastStir = Date.now()
+  if (!dozing || off) return
+  dozing = false
+  showFace('wow', 800)
+  actBuddy(JUMP, 500)
+}
+
+// a pointerover where the pointer already was comes from the page moving under it, not from the user
+addEventListener('pointerover', (event) => Math.hypot(event.clientX - pointer[0], event.clientY - pointer[1]) > 3 && moveBuddy(event.target))
+addEventListener('focusin', (event) => moveBuddy(event.target))
+// During a scroll it does not move on its perch: it goes with it, off screen too, with no animation. A big scroll shakes it off.
+addEventListener(
+  'scroll',
+  () => {
+    stirBuddy()
+    const box = perch?.isConnected ? perch.getBoundingClientRect() : null
+    if (!box?.width) return
+    if (Date.now() - scrolled > 300) burst = 0
+    scrolled = Date.now()
+    burst += box.top - perchTop // content going up is a scroll down
+    const buddy = $('#buddy')
+    const [left, top] = buddy.style.translate.split(' ').map(parseFloat)
+    // in mid-air, the jump goes on and shifts with the page
+    if (buddy.getAnimations().length) buddy.style.top = `${(parseFloat(buddy.style.top) || 0) + box.top - perchTop}px`
+    else buddy.style.translate = `${left}px ${Math.round(top + box.top - perchTop)}px`
+    perchTop = box.top
+    if (Math.abs(burst) > innerHeight * 0.8) rideBuddy(burst < 0)
+  },
+  { capture: true, passive: true },
+)
+addEventListener('resize', sitBuddy)
+
+addEventListener('keydown', stirBuddy)
+
+// Its pupils follow the pointer; brushed by it, it startles.
+let close = false
+addEventListener('pointermove', (event) => {
+  stirBuddy()
+  pointer = [event.clientX, event.clientY]
+  if (off) return
+  const box = $('#buddy').getBoundingClientRect()
+  const [gapX, gapY] = [event.clientX - box.left - box.width / 2, event.clientY - box.top - box.height / 2]
+  const angle = Math.atan2(gapY, gapX)
+  $('#buddy').style.setProperty('--look', `${(Math.cos(angle) * 1.4).toFixed(2)}px ${(Math.sin(angle) * 1.4).toFixed(2)}px`)
+  const near = !off && Math.hypot(gapX, gapY) < 30
+  if (near && !close && !$('#buddy').getAnimations().length) {
+    showFace('wow', 700)
+    actBuddy(JUMP, 450)
+  }
+  close = near
+})
+
+// Left alone, it fidgets now and then; left for a minute, it yawns and dozes off.
+setInterval(() => {
+  if (off || document.hidden || dozing || passing || $('#buddy').getAnimations().length) return
+  if (Date.now() - lastStir > 60e3) {
+    dozing = true
+    return showFace('yawn', 1800)
+  }
+  if (night() && Math.random() < 0.4) return showFace('yawn', 1800)
+  const fidgets = [
+    () => actBuddy([{ rotate: '0deg' }, { rotate: '-9deg' }, { rotate: '7deg' }, { rotate: '0deg' }]),
+    () => actBuddy(JUMP),
+    () => actBuddy([{ translate: '0 0' }, { translate: '-2px 0' }, { translate: '2px 0' }, { translate: '0 0' }]),
+    () => still.matches || $('#buddy .pupils').animate([{}, { translate: '-1.4px 0' }, { translate: '-1.4px 0' }, { translate: '1.4px 0' }, { translate: '1.4px 0' }, {}], { duration: 1800 }),
+    () => showFace('joy', 900),
+  ]
+  fidgets[Math.floor(Math.random() * fidgets.length)]()
+}, 5000)
+
+// ---------- Mascot easter eggs ----------
+
+const night = () => new Date().getHours() < 6
+
+// The Konami code: sunglasses and a moonwalk along the bottom of the page.
+const KONAMI = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a']
+let typed = []
+addEventListener('keydown', (event) => {
+  typed = [...typed, event.key].slice(-KONAMI.length)
+  if (off || typed.join() !== KONAMI.join() || event.target.matches?.('textarea, input')) return
+  const buddy = $('#buddy')
+  buddy.dataset.prop = 'shades'
+  setTimeout(() => delete buddy.dataset.prop, 12e3)
+  if (still.matches) return
+  const { left, top } = buddyNow()
+  const floor = innerHeight - 40
+  const glide = (from, to) => Array.from({ length: 9 }, (_, step) => ({ translate: `${from + ((to - from) * step) / 8}px ${floor}px`, rotate: `${step % 2 ? 8 : -4}deg` }))
+  buddy.getAnimations().forEach((anim) => anim.cancel())
+  buddy.style.top = ''
+  buddy.animate([{ translate: `${left}px ${top}px` }, ...glide(innerWidth - 60, 30), ...glide(30, innerWidth - 60), { translate: `${left}px ${top}px` }], { duration: 6000, easing: 'ease-in-out' })
+})
+
+// Five quick clicks on it: tickled, it giggles, then runs to the far corner.
+let pokes = []
+addEventListener(
+  'click',
+  (event) => {
+    const box = $('#buddy').getBoundingClientRect()
+    if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) return
+    pokes = [...pokes.filter((time) => Date.now() - time < 2000), Date.now()]
+    if (pokes.length < 5) return
+    pokes = []
+    showFace('joy', 2400)
+    actBuddy([{ rotate: '0deg' }, { rotate: '-12deg' }, { rotate: '12deg' }, { rotate: '-12deg' }, { rotate: '12deg' }, { rotate: '0deg' }], 900)
+    setTimeout(() => {
+      perch = null
+      roam = [box.left < innerWidth / 2 ? innerWidth - 50 : 20, box.top < innerHeight / 2 ? innerHeight - 50 : 20]
+      sitBuddy()
+    }, 900)
+  },
+  true,
+)
+
+// Magic words: "LGTM" leaves it doubtful, a thank-you makes it blush.
+const WORDS = [
+  [/\blgtm\b/i, 'doubt'],
+  [/\b(merci|thanks|thank you|gracias|danke)\b/i, 'blush'],
+  [/(^|\s)\p{Lu}{4,}(?=$|[\s.,;:!?])/u, 'wince'], // SHOUTING: it covers its ears
+  [/!{3,}/, 'shock'], // its hair stands on end
+]
+addEventListener('input', (event) => {
+  if (!event.target.matches?.('textarea')) return
+  for (const [word, face] of WORDS) {
+    const said = word.test(event.target.value)
+    if (said && !event.target[face]) showFace(face, 3000)
+    event.target[face] = said // once per word, not per keystroke
+  }
+})
+
+// ---------- Mascot and the text being written ----------
+
+// Where the caret of a text field is on screen, measured on a hidden copy of its text.
+function caretSpot(field) {
+  const style = getComputedStyle(field)
+  const copy = document.createElement('div')
+  for (const prop of ['font', 'letterSpacing', 'lineHeight', 'padding', 'border', 'boxSizing', 'tabSize', 'textIndent']) copy.style[prop] = style[prop]
+  Object.assign(copy.style, { position: 'absolute', visibility: 'hidden', left: '-9999px', top: '0', width: `${field.offsetWidth}px`, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' })
+  copy.textContent = field.value.slice(0, field.selectionStart)
+  const mark = copy.appendChild(document.createElement('span'))
+  mark.textContent = '​'
+  document.body.append(copy)
+  const box = field.getBoundingClientRect()
+  const spot = { left: box.left + field.clientLeft + mark.offsetLeft - field.scrollLeft, top: box.top + field.clientTop + mark.offsetTop - field.scrollTop, line: mark.offsetHeight, box }
+  copy.remove()
+  return spot
+}
+
+let act = null // what the text makes it do: wall, brace, phew, tennis, eat, doze
+let rest = 0
+let strokes = [] // when the last keys were typed
+let fastSince = 0
+let erased = 0 // characters deleted in a row
+let lineTop = 0
+let awake = 0 // a line break keeps it awake until then
+let blank = []
+let standing = false // on the line being written, away from its corner
+
+function setAct(name) {
+  act = name
+  if (name) $('#buddy').dataset.act = name
+  else delete $('#buddy').dataset.act
+}
+
+// It stands on the line being written, right after the caret (or at the end of the line).
+function standAt(spot, left = Math.min(spot.left + 3, spot.box.right - 22)) {
+  standing = true
+  perch = null
+  roam = [left, spot.top + spot.line - 27]
+  sitBuddy(true)
+}
+
+// The writing has paused: it finishes what it was doing and goes back to its corner of the field.
+function restBuddy(field) {
+  if (act === 'eat' && erased > 15) {
+    // quite a meal
+    showFace('wow', 900)
+    actBuddy(JUMP, 500)
+    $('#buddy').setAttribute('data-burp', '')
+    setTimeout(() => $('#buddy').removeAttribute('data-burp'), 900)
+  }
+  $('#buddy').style.removeProperty('--fat')
+  erased = 0
+  setAct(null)
+  if (standing && field.isConnected && document.activeElement === field) {
+    standing = false
+    roam = null
+    perch = field
+    perchTop = field.getBoundingClientRect().top
+    sitBuddy()
+  }
+}
+
+addEventListener('input', (event) => {
+  const field = event.target
+  if (off || !field.matches?.('textarea')) return
+  blank.forEach(clearTimeout)
+  clearTimeout(rest)
+  rest = setTimeout(() => restBuddy(field), 1600)
+  const now = Date.now()
+  strokes = [...strokes.filter((time) => now - time < 2000), now]
+  const erasing = event.inputType?.startsWith('delete')
+  erased = erasing ? erased + 1 : 0
+  const spot = caretSpot(field)
+
+  // It eats what gets erased, and grows round.
+  if (erased >= 3) {
+    setAct('eat')
+    standAt(spot)
+    showFace(erased % 2 ? 'wow' : 'calm', 1600)
+    $('#buddy').style.setProperty('--fat', Math.min(1.3, 1 + erased * 0.012))
+    return
+  }
+  if (act === 'eat') restBuddy(field)
+
+  // A wall of text: it gave up and dozes on its corner; a line break startles it awake.
+  if (field.value.length > 600) {
+    if (act !== 'doze') {
+      restBuddy(field)
+      setAct('doze')
+      showFace('yawn', 1500)
+    } else if (event.inputType === 'insertLineBreak') {
+      awake = now + 3000
+      showFace('wow', 700)
+      actBuddy(JUMP, 450)
+    } else if (now > awake && passing !== 'yawn') showFace('sleep', 2500)
+    return
+  }
+
+  // Catching its breath on its corner, it lets the text go on.
+  if (act === 'phew') return
+
+  // The caret nears the end of the line: it runs to the edge of the field, points at it and waves stop. Mind the wall!
+  // The caret reaches it anyway: pushed along, it digs its heels in, back against the caret.
+  if (spot.left > spot.box.right - 180 && (!['wall', 'brace'].includes(act) || spot.top === lineTop)) {
+    if (!['wall', 'brace'].includes(act)) {
+      lineTop = spot.top
+      setAct('wall')
+      standAt(spot, spot.box.right - 46)
+    }
+    if (act === 'brace' || spot.left + 3 > roam[0]) {
+      setAct('brace')
+      standAt(spot, Math.min(spot.left + 3, spot.box.right - 16))
+      showFace('puff', 1600)
+      return void ($('#buddy .me').getAnimations().some((anim) => !anim.animationName) || actBuddy([{ translate: '0 0' }, { translate: '2px -1px' }, { translate: '0 0' }], 140)) // it skids
+    }
+    showFace('wow', 1600)
+    return void ($('#buddy .me').getAnimations().some((anim) => !anim.animationName) || actBuddy([{ rotate: '0deg' }, { rotate: '-7deg' }, { rotate: '7deg' }, { rotate: '0deg' }], 300)) // it shakes its head
+  }
+  // The line is full and the text goes on below: it hops back to its corner, off the text, and there lets out
+  // a long sigh of relief. Phew, that was close!
+  if (act === 'brace') {
+    setAct('phew')
+    standing = false
+    roam = null
+    perch = field
+    perchTop = field.getBoundingClientRect().top
+    sitBuddy()
+    const trip = $('#buddy').getAnimations()[0]?.effect.getTiming().duration ?? 0
+    showFace('phew', trip + 2300)
+    // it breathes in, then lets it all out and sags
+    setTimeout(
+      () =>
+        act === 'phew' &&
+        actBuddy(
+          [
+            { scale: '1 1' },
+            { scale: '0.94 1.09', offset: 0.22 },
+            { scale: '0.94 1.09', offset: 0.32 },
+            { scale: '1.16 0.8', offset: 0.7 },
+            { scale: '1.16 0.8', offset: 0.88 },
+            { scale: '1 1' },
+          ],
+          2200,
+        ),
+      trip,
+    )
+    return void setTimeout(() => act === 'phew' && setAct(null), trip + 2300)
+  }
+  // it only warned: relief
+  if (act === 'wall') {
+    showFace('puff', 1400)
+    return restBuddy(field)
+  }
+
+  // Fast typing: its head follows the caret like a tennis match, until it gets dizzy.
+  if (strokes.length >= 12) {
+    fastSince ||= now
+    setAct('tennis')
+    const side = (spot.left - spot.box.left) / spot.box.width - 0.5
+    $('#buddy').style.setProperty('--tilt', `${(side * 28).toFixed(1)}deg`)
+    $('#buddy').style.setProperty('--look', `${(side * 2.8).toFixed(2)}px 1px`)
+    if (now - fastSince > 6000) {
+      fastSince = 0
+      showFace('dizzy', 2000)
+    }
+    return
+  }
+  fastSince = 0
+  if (act === 'tennis') setAct(null)
+
+  // Otherwise it reads over the shoulder, nodding along.
+  if (!['doubt', 'blush', 'wince', 'shock', 'dizzy'].includes(passing)) showFace('look', 1500)
+  if (!$('#buddy .me').getAnimations().some((anim) => !anim.animationName)) actBuddy([{ translate: '0 0' }, { translate: '0 1.5px' }, { translate: '0 0' }], 220)
+})
+
+// An empty field with the focus and nothing coming: it taps its foot, checks its watch, then pretends to write.
+addEventListener('focusin', (event) => {
+  blank.forEach(clearTimeout)
+  const field = event.target
+  if (!field.matches?.('textarea') || field.value) return
+  const waiting = () => !off && document.activeElement === field && !field.value
+  blank = [
+    setTimeout(() => waiting() && (showFace('doubt', 3500), actBuddy(Array.from({ length: 13 }, (_, beat) => ({ rotate: beat % 2 ? '4deg' : '0deg' })), 2400)), 10e3),
+    setTimeout(() => waiting() && (showFace('look', 2500), actBuddy([{ rotate: '0deg' }, { rotate: '-14deg' }, { rotate: '-14deg' }, { rotate: '0deg' }], 2200)), 14e3),
+    setTimeout(() => {
+      if (!waiting()) return
+      showFace('joy', 3000)
+      $('#buddy').setAttribute('data-pen', '')
+      setTimeout(() => $('#buddy').removeAttribute('data-pen'), 3000)
+    }, 18e3),
+  ]
+})
+addEventListener('focusout', () => {
+  blank.forEach(clearTimeout)
+  clearTimeout(rest)
+  $('#buddy').style.removeProperty('--fat')
+  erased = 0
+  setAct(null)
+  if (standing) {
+    standing = false
+    roam = null
+    sitBuddy()
+  }
+})
+
+// Something small thrown from where it stands.
+function throwBit(html, frames, duration) {
+  if (off || still.matches) return
+  const box = $('#buddy').getBoundingClientRect()
+  const bit = h(html)
+  Object.assign(bit.style, { left: `${box.left + 4}px`, top: `${box.top}px` })
+  document.body.append(bit)
+  bit.animate(frames, { duration, easing: 'ease-in' }).finished.then(() => bit.remove())
+}
+
+// A big paste: the block lands on it and flattens it.
+addEventListener('paste', (event) => {
+  if (!event.target.matches?.('textarea') || (event.clipboardData?.getData('text').length ?? 0) < 200) return
+  throwBit('<i class="thrown block"></i>', [{ translate: '-8px -90px' }, { translate: '-8px -6px', offset: 0.25 }, { translate: '-8px -6px', offset: 0.7 }, { translate: '-8px -6px', opacity: 0 }], 1200)
+  setTimeout(() => {
+    showFace('dizzy', 2200)
+    actBuddy([{ scale: '1 1' }, { scale: '1.5 0.2', offset: 0.1 }, { scale: '1.5 0.2', offset: 0.6 }, { scale: '0.85 1.2', offset: 0.8 }, { scale: '1 1' }], 1500)
+  }, 280)
+})
+
+// Sent: a question flies to Claude as a paper plane, a remark gets stamped.
+addEventListener(
+  'submit',
+  (event) => {
+    const form = event.target
+    if (!form.matches?.('.composer, .follow') || !form.querySelector('textarea')?.value.trim()) return
+    showFace('joy', 1600)
+    if (form.matches('.follow') || new FormData(form).get('kind') === 'question') {
+      actBuddy([{ rotate: '0deg' }, { rotate: '-20deg' }, { rotate: '15deg' }, { rotate: '0deg' }], 500)
+      throwBit('<i class="thrown">➤</i>', [{ translate: '0 0', rotate: '-30deg' }, { translate: '160px -120px', rotate: '-20deg', offset: 0.5 }, { translate: '420px -60px', rotate: '10deg', opacity: 0 }], 1100)
+    } else {
+      actBuddy([{ translate: '0 0', scale: '1 1' }, { translate: '0 -9px', scale: '0.95 1.08' }, { translate: '0 0', scale: '1.3 0.7' }, { translate: '0 0', scale: '1 1' }], 550)
+      throwBit('<i class="thrown">✓</i>', [{ translate: '2px 26px', scale: '2', opacity: 0 }, { translate: '2px 26px', scale: '1', opacity: 1, offset: 0.35 }, { translate: '2px 26px', opacity: 1, offset: 0.8 }, { translate: '2px 26px', opacity: 0 }], 1400)
+    }
+  },
+  true,
+)
+
+// A huge PR: it faints, then gets up wiping its brow.
+function daunted(files) {
+  if (off || files <= 50 || still.matches) return
+  showFace('yawn', 2600)
+  actBuddy([{ rotate: '0deg' }, { rotate: '90deg', offset: 0.15 }, { rotate: '90deg', offset: 0.85 }, { rotate: '0deg' }], 2600)
+  setTimeout(() => showFace('puff', 2200), 2600)
+}
+
+// Published with every file reviewed: confetti and a bow. Returns how long the page should stay for it.
+function partyBuddy() {
+  if (off || still.matches || !S.data.files.every((file) => viewed(file.path))) return 0
+  const box = $('#buddy').getBoundingClientRect()
+  for (let piece = 0; piece < 28; piece++) {
+    const bit = h(`<i class="confetti" style="left:${box.left + 13}px;top:${box.top + 8}px;background:oklch(0.7 0.19 ${piece * 47})"></i>`)
+    document.body.append(bit)
+    const [reach, turn] = [40 + Math.random() * 90, Math.random() * Math.PI * 2]
+    bit.animate([{}, { translate: `${Math.cos(turn) * reach}px ${Math.sin(turn) * reach - 60}px`, rotate: '200deg', offset: 0.4 }, { translate: `${Math.cos(turn) * reach * 1.3}px ${Math.sin(turn) * reach + 90}px`, rotate: '540deg', opacity: 0 }], { duration: 1500, easing: 'ease-out' }).finished.then(() => bit.remove())
+  }
+  showFace('joy', 1800)
+  actBuddy([{ rotate: '0deg' }, { rotate: '0deg', offset: 0.35 }, { rotate: '28deg' }, { rotate: '0deg' }, { rotate: '28deg' }, { rotate: '0deg' }], 1700)
+  return 1700
 }
 
 // ---------- Group and files ----------
@@ -346,6 +1013,50 @@ const tint = (index) => {
 }
 const badge = (index) => `<b class="num" style="${tint(index)}">${index + 1}</b>`
 
+// ---------- Hot spots ----------
+
+// What Claude found fragile: the checks that are not proven and the findings kept. Each is settled by acting on it
+// (a discussion, a remark, a decision) or by setting it aside with a word, kept in this browser.
+const skippedKey = () => `prr:skipped:${S.data.pr.url}`
+const skipped = () => JSON.parse(localStorage.getItem(skippedKey()) ?? '{}')
+function hotSpots() {
+  const aside = skipped()
+  const how = (key, done) => (done ? done : key in aside ? t('hot.done.skipped', { why: aside[key] }) : null)
+  const checks = S.data.groups.flatMap((group, index) =>
+    (group.checks ?? []).flatMap((check, at) => {
+      if (check.verdict === 'proven') return []
+      const key = `check:${group.id}:${at}`
+      const item = S.data.state.items.find((candidate) => candidate.anchor?.group === group.id && candidate.anchor?.check === at)
+      return [{ key, index, check, done: how(key, item && t(`hot.done.${item.kind === 'question' ? 'question' : 'remark'}`)) }]
+    }),
+  )
+  const findings = S.data.review.findings
+    .filter((item) => item.verdict === 'justified')
+    .map((finding) => ({ key: `finding:${finding.id}`, finding, done: how(`finding:${finding.id}`, S.data.state.findings[finding.id] && t('hot.done.finding')) }))
+  return [...checks, ...findings]
+}
+
+function hotHtml() {
+  const spots = hotSpots()
+  if (!spots.length) return ''
+  const done = spots.filter((spot) => spot.done).length
+  const row = (spot) => `<li class="hot ${spot.done ? 'done' : ''}"><i class="tick">${spot.done ? I.check : ''}</i><div>
+      ${spot.check ? `<p class="where">${badge(spot.index)} ${esc(S.data.groups[spot.index].title)} ${checkPill(spot.check)}</p><div class="body">${md(spot.check.claim)}</div>` : `<p class="where"><span class="pill todo">${t('hot.finding')}</span> ${esc(spot.finding.path)}${spot.finding.line ? ` · L${esc(spot.finding.line)}` : ''}</p><div class="body">${md(spot.finding.body)}</div>`}
+      ${spot.done ? `<p class="hint">${esc(spot.done)}${spot.key in skipped() ? ` <button class="link" type="button" data-act="unskip-hot" data-key="${esc(spot.key)}">${t('hot.restore')}</button>` : ''}</p>` : `<details class="again"><summary>${t('hot.skip')}</summary><p class="skip"><input type="text" placeholder="${t('hot.why')}" aria-label="${t('hot.why')}" /><button class="btn" type="button" data-act="skip-hot" data-key="${esc(spot.key)}">${t('hot.skip')}</button></p></details>`}
+    </div>${spot.check ? `<button class="btn" type="button" data-act="open-group" data-g="${spot.index}">${t('view')} ${I.right}</button>` : `<button class="btn" type="button" data-act="goto-finding" data-id="${esc(spot.finding.id)}">${t('view')} ${I.right}</button>`}</li>`
+  return `<h3 class="hot-head">${t('hot.title')} <span class="ring" style="--v:${done / spots.length}">${t('hot.count', { done, total: spots.length })}</span></h3>
+    <p class="hint">${t('hot.intro')}</p><ul class="rows">${spots.map(row).join('')}</ul>`
+}
+
+function skipHot(el, why) {
+  const aside = skipped()
+  if (why == null) delete aside[el.dataset.key]
+  else if (!why.trim()) return el.previousElementSibling.focus()
+  else aside[el.dataset.key] = why.trim()
+  localStorage.setItem(skippedKey(), JSON.stringify(aside))
+  showHome()
+}
+
 // Groups × repo zones: what each change goes through, and how far the reading is
 function matrixHtml() {
   const { files, groups } = S.data
@@ -434,7 +1145,6 @@ function showHome() {
         : `<p class="prose">${t('review.intro')}</p>
            ${launch(t('review.run'))}`
   const left = files.filter((file) => !viewed(file.path)).length
-  const doubts = groups.flatMap((group, index) => (group.checks ?? []).filter((check) => check.verdict !== 'proven').map((check) => [index, check]))
   main.innerHTML = `<section class="home">
     <div class="home-head">
       <div><h2>${esc(pr.title)}</h2>
@@ -442,7 +1152,7 @@ function showHome() {
         <div class="summary body">${md(S.data.summary ?? '')}</div></div>
       <button class="btn primary" type="button" data-act="open-group" data-g="${firstOpen}">${Object.keys(S.data.state.viewed).length ? t('home.resume') : t('home.start')} ${I.right}</button>
     </div>
-    ${doubts.length ? `<h3>${t('home.checks')}</h3><ul class="rows">${doubts.map(([index, check]) => `<li><div><p class="where">${badge(index)} ${esc(groups[index].title)} ${checkPill(check)}</p><div class="body">${md(check.claim)}</div></div><button class="btn" type="button" data-act="open-group" data-g="${index}">${t('view')} ${I.right}</button></li>`).join('')}</ul>` : ''}
+    ${hotHtml()}
     <h3>${t('review.title')}</h3>
     ${reviewHtml}
     <h3>${t('home.path')}</h3>
@@ -929,6 +1639,8 @@ const acts = {
   finish: () => finish(),
   'open-group': (el) => showGroup(+el.dataset.g),
   'goto-finding': (el) => gotoFinding(el.dataset.id),
+  'skip-hot': (el) => skipHot(el, el.previousElementSibling.value),
+  'unskip-hot': (el) => skipHot(el),
   cell: (el) => {
     const index = +el.dataset.g
     const group = S.data.groups[index]
@@ -1203,6 +1915,11 @@ addEventListener('keydown', (event) => {
 
 // ---------- Draft and publishing ----------
 
+// Time spent reading this PR, kept in this browser: it counts while the page is visible and the user is around.
+const readKey = () => `prr:read:${S.data.pr.url}`
+const readSeconds = () => +localStorage.getItem(readKey()) || 0
+setInterval(() => S.data && !document.hidden && Date.now() - lastStir < 60e3 && localStorage.setItem(readKey(), readSeconds() + 15), 15e3)
+
 // Free-form instructions for writing the draft, kept from one screen to the next
 const instructionsKey = () => `prr:instructions:${S.data.pr.url}`
 const instructionsHtml = () => `<label class="fld instr"><span>${t('draft.instructions')}</span>
@@ -1263,7 +1980,7 @@ async function finish(again) {
   showDraft()
 }
 
-function showDraft(publishedUrl) {
+function showDraft(publishedUrl, recap) {
   remember({ view: 'draft' })
   S.view = 'draft'
   renderGroups()
@@ -1272,9 +1989,20 @@ function showDraft(publishedUrl) {
   const left = S.data.files.filter((file) => !viewed(file.path)).length
   const back = `<div class="bar-top"><button class="btn" type="button" data-act="back">${I.left} ${t('draft.back')}</button></div>`
   scrollTo(0, 0)
-  if (publishedUrl)
+  if (publishedUrl) {
+    const stat = (count, label) => `<div><b>${count}</b><span>${label}</span></div>`
+    const badges = recap ? [recap.hot && t('recap.badge.hot'), recap.files === S.data.files.length && t('recap.badge.files')].filter(Boolean) : []
     return (main.innerHTML = `<section class="draft">${back}<h2>${t('draft.published')}</h2>
-      <div class="done-panel"><p>${t('draft.live')} <a href="${esc(publishedUrl)}" target="_blank" rel="noreferrer">${esc(publishedUrl)}</a></p></div></section>`)
+      <div class="done-panel"><p>${t('draft.live')} <a href="${esc(publishedUrl)}" target="_blank" rel="noreferrer">${esc(publishedUrl)}</a></p>
+      ${
+        recap
+          ? `<div class="recap"><div class="stats">${stat(recap.minutes, t('recap.minutes'))}${stat(recap.questions, t('recap.questions'))}${stat(`${recap.files}/${S.data.files.length}`, t('recap.files'))}</div>
+        <p class="hint">${t('recap.weeks')}</p><div class="weeks">${recap.weeks.map((count, week) => `<i class="${count > 1 ? 'more' : count ? 'some' : ''} ${week === recap.weeks.length - 1 ? 'now' : ''}" title="${plural('recap.week', count)}"></i>`).join('')}</div>
+        ${badges.length ? `<p class="badges">${badges.map((text) => `<span class="pill proven">${I.check} ${text}</span>`).join('')}</p>` : ''}
+        <a class="btn primary" href="${esc(publishedUrl)}" target="_blank" rel="noreferrer">${t('recap.open')} ${I.right}</a></div>`
+          : ''
+      }</div></section>`)
+  }
   if (draft.status !== 'ready')
     return (main.innerHTML = `<section class="draft">${back}<h2>${t('draft.writing')}</h2>
       <p class="prose">${t('draft.writingIntro')}${left ? ` ${plural('draft.left', left)}` : ''}</p>
@@ -1301,6 +2029,11 @@ function showDraft(publishedUrl) {
       .join('')}
     <p class="sending" role="status"></p>
     <div class="row"><p class="err" role="alert"></p><span class="hint saved" role="status"></span><button class="btn primary" type="button" data-act="publish">${t('draft.publish')}</button></div>
+    ${(() => {
+      const spots = hotSpots()
+      const open = spots.filter((spot) => !spot.done).length
+      return spots.length ? `<p class="hint hot-left">${open ? plural('hot.left', open) : t('hot.all')}</p>` : ''
+    })()}
     <details class="again"><summary>${t('draft.rewrite')}</summary>${instructionsHtml()}
       <div class="gh-actions"><button class="btn" type="button" data-act="regen">${t('draft.regen')}</button></div></details>
   </form>`
@@ -1341,16 +2074,17 @@ async function publish(button) {
   button.textContent = t('draft.publishing')
   try {
     await saveDraft()
-    const { url } = await api('/api/publish', {})
+    const spots = hotSpots()
+    const recap = { minutes: Math.round(readSeconds() / 60), questions: S.data.state.items.filter((item) => item.kind === 'question').length, files: S.data.files.filter((file) => viewed(file.path)).length, hot: spots.length > 0 && spots.every((spot) => spot.done) }
+    const { url, weeks } = await api('/api/publish', { minutes: recap.minutes })
     const sent = new Set(S.data.state.draft.items.map((item) => item.id))
     S.data.state.items.forEach((item) => sent.has(item.id) && (item.published = true))
     for (const id of sent) if (id in S.data.state.findings) S.data.state.findings[id] = 'published'
     S.data.state.draft = { status: 'none' }
     renderFab()
-    showDraft(url)
-    // The review is sent and the server stops: close the tab, or replace it with the published review if the browser refuses
-    window.close()
-    if (/^https:\/\//.test(url)) setTimeout(() => location.replace(url), 400)
+    // The review is sent and the server stops: the page stays on the recap, with the link to the published review
+    showDraft(url, { ...recap, weeks: weeks ?? [] })
+    partyBuddy()
   } catch (err) {
     error.textContent = t('draft.refused', { error: err.message })
     button.disabled = false
@@ -1449,6 +2183,11 @@ async function init() {
   $('#pr-title').textContent = pr.title
   $('#pr-meta').textContent = t('pr.meta', { author: pr.author, head: pr.head, base: pr.base })
   setSession(S.data.session)
+  $('#buddy').toggleAttribute('data-night', night())
+  $('#buddy').toggleAttribute('data-off', off)
+  $('#buddy-home').setAttribute('aria-pressed', !off)
+  $('#buddy-home').addEventListener('click', () => toggleBuddy(!off))
+  daunted(S.data.files.length)
   $('#reviewing').addEventListener('click', showHome)
   updateFinish()
   const firstOpen = groups.findIndex((group) => group.files.some((file) => !viewed(file.path)))

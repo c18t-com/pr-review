@@ -30,6 +30,15 @@ const writeJson = (file, data) => {
   fs.writeFileSync(file + '.tmp', JSON.stringify(data, null, 1), { mode: 0o600 })
   fs.renameSync(file + '.tmp', file)
 }
+// Reviews published per week over the last 12 weeks, oldest first: the recap's frieze.
+export const weekCounts = (dates, now = Date.now()) => {
+  const weeks = Array(12).fill(0)
+  for (const date of dates) {
+    const ago = Math.floor((now - new Date(date).getTime()) / (7 * 864e5))
+    if (ago >= 0 && ago < 12) weeks[11 - ago]++
+  }
+  return weeks
+}
 const sameToken = (given, expected) => typeof given === 'string' && given.length === expected.length && crypto.timingSafeEqual(Buffer.from(given), Buffer.from(expected))
 const fail = (message) => {
   console.error(message)
@@ -388,7 +397,7 @@ function serve(dir, { open = true } = {}) {
     ...justified().filter((item) => state.findings[item.id] === 'keep').map((item) => ({ id: item.id, source: 'finding', anchor: { type: 'line', path: item.path, line: item.line, startLine: item.startLine, side: item.side }, text: item.body, excerpt: item.match ?? '' })),
   ]
 
-  function publish() {
+  function publish(recap = {}) {
     const draft = state.draft
     if (draft.status !== 'ready') throw new Error('No draft ready.')
     const kept = draft.items.filter((item) => !item.drop && item.body.trim())
@@ -427,7 +436,11 @@ function serve(dir, { open = true } = {}) {
       save()
       emit({ type: 'published', url })
       setTimeout(shutdown, 1500) // the review is sent: time to answer the page and the session, then exit
-      return { url }
+      // every review published from this machine, whatever the PR: the recap shows how regular they are
+      const file = path.join(ROOT, 'history.json')
+      const history = [...readJson(file, []), { at: new Date().toISOString(), pr: meta.pr.url, minutes: Math.round(+recap.minutes) || 0 }]
+      writeJson(file, history)
+      return { url, weeks: weekCounts(history.map((entry) => entry.at)) }
     } catch (err) {
       // a pending review would block the next one: remove it before returning the error
       try {
@@ -552,7 +565,7 @@ function serve(dir, { open = true } = {}) {
       save()
       return {}
     },
-    'POST /api/publish': () => publish(),
+    'POST /api/publish': (query, body) => publish(body),
     'POST /session/answer': (query, body) => {
       const item = state.items.find((candidate) => candidate.id === body.id)
       if (!item) throw Object.assign(new Error(`Question ${body.id} not found.`), { code: 404 })

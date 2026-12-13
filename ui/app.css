@@ -149,12 +149,27 @@ svg {
   background: var(--line);
   overflow: clip;
 }
+.bar {
+  display: flex;
+  gap: 2px;
+  background: none;
+  overflow: visible;
+}
 .bar i {
-  display: block;
+  position: relative;
+  min-width: 0.375rem;
   height: 100%;
-  background: var(--accent);
+  border-radius: 1rem;
+  background: var(--line);
+  overflow: clip;
+}
+.bar i::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--c);
   transform-origin: left;
-  transform: scaleX(0);
+  transform: scaleX(var(--p, 0));
   transition: transform 0.4s var(--ease);
 }
 #groups {
@@ -238,27 +253,376 @@ svg {
   font-size: 0.8125rem;
   margin-bottom: 0.625rem;
 }
-#session i {
+/* The mascot: the favicon's square, alive. It travels over the page; its face says what is going on. */
+/* its place, marked by its outline: a click there keeps it home, another lets it roam again */
+#buddy-home {
   flex: none;
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 50%;
-  background: var(--faint);
+  width: 1.625rem;
+  height: 1.625rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
 }
-#session[data-status='listening'] i {
-  background: var(--add-ink);
+#buddy-home svg {
+  display: block;
+  overflow: visible;
 }
-#session[data-status='busy'] i {
-  background: var(--accent);
-  animation: pulse 1.2s ease-in-out infinite;
+#buddy-home path {
+  fill: none;
+  stroke: var(--faint);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 3;
+  stroke-linejoin: round;
+}
+#buddy-home:hover path {
+  stroke: var(--accent);
+}
+#buddy[data-off] .me {
+  animation: none;
+}
+#buddy {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 20;
+  width: 1.625rem;
+  height: 1.625rem;
+  overflow: visible;
+  pointer-events: none;
+  transform-origin: 50% 100%;
+}
+/* it breathes; its moods play on the body, its travels on the whole */
+#buddy .me {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: breathe 3.2s ease-in-out infinite;
+  transition: rotate 0.2s;
+}
+#buddy .skin {
+  fill: var(--faint);
+  transition: fill 0.3s;
+}
+#buddy .eyes {
+  fill: #fff;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: blink 5s infinite;
+}
+#buddy .eyes > circle {
+  transition: r 0.15s;
+}
+#buddy .pupils {
+  fill: oklch(0.2 0.03 285);
+  translate: var(--look, 0 0);
+  transition: translate 0.15s;
+}
+#buddy path {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#buddy .oh {
+  fill: #fff;
+}
+#buddy .zzz {
+  fill: var(--muted);
+  font: 700 9px var(--mono);
+  animation: zzz 2.4s ease-in infinite;
+}
+#buddy .pen {
+  stroke: var(--text);
+  stroke-width: 2.5;
+}
+#buddy .limb {
+  stroke: color-mix(in oklch, var(--faint), black 25%);
+  stroke-width: 2.5;
+}
+#buddy .arm {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  transition: scale 0.2s;
+}
+#buddy:is([data-status='listening'], [data-status='busy']) .skin {
+  fill: var(--accent);
+}
+#buddy:is([data-status='listening'], [data-status='busy']) .limb {
+  stroke: color-mix(in oklch, var(--accent), black 30%);
+}
+/* asleep until the session listens; then one face at a time */
+#buddy :is(.eyes, .joy, .smile, .flat, .oh, .zzz, .pen, .brow, .hair, .burp, .dizzy, .frown, .sadbrow, .blush, .drop, .shades, .cap),
+#buddy:is([data-status='listening'], [data-status='busy']) .shut {
+  display: none;
+}
+#buddy:is([data-status='listening'], [data-status='busy']):is([data-face='calm'], [data-face='wow'], [data-face='think'], [data-face='look'], [data-face='puff'], [data-face='doubt'], [data-face='sad'], [data-face='shock']) .eyes,
+#buddy:is([data-status='listening'], [data-status='busy']):is([data-face='sleep'], [data-face='yawn'], [data-face='wince'], [data-face='phew']) .shut,
+#buddy:is([data-status='listening'], [data-status='busy']):is([data-face='joy'], [data-face='blush']) .joy,
+#buddy:is([data-status='listening'], [data-status='busy'])[data-face='blush'] .blush,
+#buddy:is([data-status='listening'], [data-status='busy'])[data-face='doubt'] .brow,
+#buddy:is([data-status='listening'], [data-status='busy'])[data-face='shock'] .hair,
+#buddy:is([data-status='listening'], [data-status='busy'])[data-burp] .burp,
+#buddy:is([data-status='listening'], [data-status='busy'])[data-pen] .pen,
+#buddy:is([data-status='listening'], [data-status='busy'])[data-face='sad'] :is(.frown, .sadbrow),
+#buddy:is([data-status='listening'], [data-status='busy'])[data-face='dizzy'] .dizzy,
+#buddy:is([data-status='listening'], [data-status='busy']):is([data-face='puff'], [data-face='phew']) .drop,
+#buddy:is([data-status='listening'], [data-status='busy'])[data-face='phew'] .burp,
+#buddy:is([data-status='listening'], [data-status='busy'])[data-prop='shades'] .shades,
+#buddy:is([data-status='listening'], [data-status='busy'])[data-night] .cap,
+#buddy:is([data-status='listening'], [data-status='busy']):is([data-face='calm'], [data-face='joy'], [data-face='look'], [data-face='blush']) .smile,
+#buddy:is([data-status='listening'], [data-status='busy']):is([data-face='think'], [data-face='sleep'], [data-face='doubt'], [data-face='dizzy'], [data-face='wince']) .flat,
+#buddy:is([data-status='listening'], [data-status='busy']):is([data-face='wow'], [data-face='yawn'], [data-face='puff'], [data-face='shock'], [data-face='phew']) .oh,
+#buddy:is([data-status='listening'], [data-status='busy'])[data-face='sleep'] .zzz,
+#buddy[data-view='draft'] .pen {
+  display: inline;
+}
+#buddy:is([data-face='wow'], [data-face='shock']) .eyes > circle {
+  r: 3.9px;
+}
+#buddy[data-face='yawn'] .oh {
+  r: 3px;
+}
+#buddy[data-face='think'] .pupils {
+  translate: 0.9px -1.4px;
+}
+#buddy[data-face='sad'] .pupils {
+  translate: 0 1.5px;
+}
+#buddy[data-face='look'] .pupils {
+  translate: -0.9px 1.4px;
+}
+#buddy:is([data-face='joy'], [data-face='wow'], [data-face='wince'], [data-face='shock']) .arm {
+  scale: 1 -1;
+}
+#buddy[data-status='busy'] .me {
+  animation: bob 0.9s ease-in-out infinite;
+}
+#buddy[data-face='sleep'] .me {
+  animation-duration: 5s;
+}
+/* what it does while the user writes */
+#buddy .skin {
+  transform-box: fill-box;
+  transform-origin: center;
+  scale: var(--fat, 1) 1;
+  transition:
+    fill 0.3s,
+    scale 0.4s;
+}
+/* pushed by the caret: leaning back against it, heels dug in */
+#buddy[data-act='brace'] .me {
+  rotate: -24deg;
+}
+#buddy[data-act='brace'] .feet {
+  translate: 4px -1px;
+}
+/* mind the wall: one arm jabs at the edge of the field, the other waves stop, its eyes go from the caret to the edge */
+#buddy[data-act='wall'] .arm-r {
+  transform-origin: 0 0;
+  animation: jab 0.45s ease-in-out infinite;
+}
+#buddy[data-act='wall'] .arm-l {
+  transform-origin: 100% 0;
+  scale: 1.5 -1.5;
+  animation: halt 0.3s ease-in-out infinite alternate;
+}
+#buddy[data-act='wall'] .pupils {
+  animation: glance 1s steps(1) infinite;
+}
+#buddy[data-act='tennis'] .me {
+  rotate: var(--tilt, 0deg);
+  transition: rotate 0.12s;
+}
+/* a sigh of relief: the breath leaves slowly */
+#buddy[data-face='phew'] .burp {
+  animation: zzz 1.6s ease-out 0.5s both;
+}
+#buddy .burp {
+  fill: var(--muted);
+  font: 700 7px var(--mono);
+  animation: zzz 0.9s ease-out;
+}
+#buddy[data-pen] .pen {
+  animation: scribble 0.4s ease-in-out infinite;
+}
+.thrown {
+  position: fixed;
+  z-index: 21;
+  pointer-events: none;
+  color: var(--accent);
+  font-size: 1.125rem;
+  line-height: 1;
+}
+.thrown.block {
+  width: 2.75rem;
+  height: 1.5rem;
+  border-radius: 3px;
+  background: repeating-linear-gradient(var(--faint) 0 2px, transparent 2px 6px) content-box, var(--line);
+  padding: 4px;
+}
+/* what carries it after a big scroll */
+#buddy .ride {
+  display: none;
+}
+#buddy[data-ride='chute'] .chute,
+#buddy[data-ride='rope'] .rope,
+#buddy[data-ride='balloon'] .balloon,
+#buddy[data-ride='jet'] .jet,
+#buddy[data-ride='prop'] .prop {
+  display: inline;
+}
+#buddy .ride:is(path),
+#buddy .ride path {
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+#buddy .chute path + path {
+  fill: oklch(0.76 0.16 60);
+  stroke: none;
+}
+#buddy .balloon ellipse {
+  fill: oklch(0.64 0.2 25);
+}
+#buddy .jet rect {
+  fill: var(--faint);
+}
+#buddy .jet path {
+  fill: oklch(0.82 0.17 75);
+  stroke: oklch(0.68 0.2 40);
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  animation: flame 0.12s ease-in-out infinite alternate;
+}
+#buddy .prop path {
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+#buddy .prop ellipse {
+  fill: var(--text);
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: whirl 0.16s linear infinite;
+}
+/* up there, it hovers */
+#buddy:is([data-ride='balloon'], [data-ride='jet'], [data-ride='prop']) .me {
+  animation: bob 1.6s ease-in-out infinite;
+}
+/* out of breath */
+#buddy[data-face='puff'] .me {
+  animation-duration: 0.45s;
+}
+#buddy .drop {
+  fill: oklch(0.82 0.1 230);
+  stroke: none;
+  animation: drip 1.1s ease-in infinite;
+}
+#buddy .blush {
+  fill: oklch(0.72 0.17 10 / 0.75);
+}
+#buddy .shades {
+  fill: oklch(0.18 0.02 285);
+  stroke: none;
+}
+#buddy .cap :is(path, circle) {
+  fill: oklch(0.9 0.05 230);
+  stroke: none;
+}
+.confetti {
+  position: fixed;
+  z-index: 21;
+  width: 6px;
+  height: 9px;
+  border-radius: 1px;
+  pointer-events: none;
+}
+#buddy[data-view='draft'] .pen {
+  animation: scribble 1.2s ease-in-out infinite;
 }
 #session[data-status='down'],
 #session[data-status='away'] {
   color: var(--del-ink);
 }
-#session[data-status='down'] i,
-#session[data-status='away'] i {
-  background: var(--del-ink);
+@keyframes blink {
+  96% {
+    scale: 1 0.1;
+  }
+  0%,
+  92%,
+  100% {
+    scale: 1;
+  }
+}
+@keyframes breathe {
+  50% {
+    scale: 1.03 0.96;
+  }
+}
+@keyframes bob {
+  50% {
+    translate: 0 -2px;
+  }
+}
+@keyframes scribble {
+  50% {
+    translate: 2px 0;
+  }
+}
+@keyframes drip {
+  to {
+    translate: 0 5px;
+    opacity: 0;
+  }
+}
+@keyframes flame {
+  to {
+    scale: 0.8 0.6;
+  }
+}
+@keyframes whirl {
+  50% {
+    scale: 0.15 1;
+  }
+}
+@keyframes jab {
+  from,
+  to {
+    rotate: -40deg;
+    scale: 1.3;
+  }
+  50% {
+    rotate: -40deg;
+    scale: 2.3 1.3;
+  }
+}
+@keyframes halt {
+  from {
+    rotate: -25deg;
+  }
+  to {
+    rotate: 20deg;
+  }
+}
+@keyframes glance {
+  from {
+    translate: -1.5px 0.5px;
+  }
+  50% {
+    translate: 1.5px 0.5px;
+  }
+}
+@keyframes zzz {
+  from {
+    opacity: 0;
+    translate: -3px 4px;
+  }
+  30% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    translate: 3px -5px;
+  }
 }
 @keyframes pulse {
   50% {
@@ -381,6 +745,9 @@ textarea {
   line-height: 1.5;
   resize: vertical;
   field-sizing: content;
+  /* a word longer than the line is cut: it does not widen the field */
+  overflow-wrap: anywhere;
+  max-width: 100%;
   min-height: 4.5rem;
 }
 textarea:focus-visible {
@@ -1667,7 +2034,7 @@ input[type='text']::placeholder {
 }
 /* proof and actions line up under the claim's chevron */
 .check .proof,
-.check .acts {
+.check > details > .acts {
   max-width: var(--prose);
   margin: 0 0.75rem 0 2rem;
   color: var(--muted);
@@ -1708,7 +2075,7 @@ input[type='text']::placeholder {
   align-items: center;
   min-height: 1.5rem;
 }
-.check .acts {
+.check > details > .acts {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem 1rem;
@@ -2150,4 +2517,137 @@ h2 .num {
   .fold svg {
     transition: none;
   }
+  #buddy,
+  #buddy * {
+    animation: none !important;
+    transition: none;
+  }
+}
+
+/* Hot spots, and the recap after publishing */
+.hot-head {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+@property --v {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+.ring {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background:
+    radial-gradient(closest-side, var(--bg) 76%, transparent 78%),
+    conic-gradient(var(--add-ink) calc(var(--v) * 1turn), var(--line) 0);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  transition: --v 0.5s var(--ease);
+}
+.rows li.hot {
+  align-items: flex-start;
+}
+.hot .tick {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-top: 0.125rem;
+  border: 1.5px solid var(--edge);
+  border-radius: 50%;
+  color: var(--on-accent);
+}
+.hot .tick svg {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+.hot.done .tick {
+  border-color: var(--add-ink);
+  background: var(--add-ink);
+}
+.hot.done .body {
+  color: var(--muted);
+}
+.hot > div {
+  flex: 1;
+  min-width: 0;
+}
+.hot .skip {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.375rem;
+}
+.hot .skip input {
+  flex: 1;
+  min-width: 0;
+}
+.hot-left {
+  margin-top: 0.5rem;
+  text-align: right;
+}
+.recap {
+  margin-top: 1rem;
+}
+.recap .stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+  max-width: 26rem;
+  margin-bottom: 1rem;
+}
+.recap .stats div {
+  padding: 0.5rem;
+  border-radius: 0.5rem;
+  background: var(--bg);
+  text-align: center;
+}
+.recap .stats b {
+  display: block;
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+.recap .stats span {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.recap .weeks {
+  display: flex;
+  gap: 4px;
+  margin: 0.375rem 0 1rem;
+}
+.recap .weeks i {
+  width: 0.875rem;
+  height: 0.875rem;
+  border-radius: 3px;
+  background: var(--line);
+}
+.recap .weeks .some {
+  background: color-mix(in oklch, var(--accent) 45%, transparent);
+}
+.recap .weeks .more {
+  background: var(--accent);
+}
+.recap .weeks .now {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.recap .badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+.recap .badges svg {
+  width: 0.75rem;
+  height: 0.75rem;
+  vertical-align: -1px;
+}
+.done-panel a.btn {
+  color: var(--on-accent);
+  text-decoration: none;
 }
