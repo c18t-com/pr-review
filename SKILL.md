@@ -124,10 +124,12 @@ The user asked to turn a discussion into a review remark. `history` holds every 
 `items` carries the user's remarks (`source: "remark"`, jotted down as they come) and the findings they kept (`source: "finding"`). `instructions`, if not empty, carries the user's guidance for this draft (language, tone, severity, groupings): it takes precedence over the writing rules below, but not over the format or the list of `id`s. Send with `SRV draft <dir>` a reworded `body` for each `id`, without adding or removing any:
 
 ```json
-{ "verdict": "COMMENT", "verdictReason": "Nothing blocking, three points to rework.", "body": "Overall message of the review, two or three sentences.", "items": [{ "id": "a1b2c3d4", "body": "issue (blocking): the error from `save` is ignored.\n\nThe order is announced without being saved." }] }
+{ "verdict": "COMMENT", "verdictReason": "Nothing blocking, three points to rework.", "body": "Overall message of the review, one or two sentences.", "items": [{ "id": "a1b2c3d4", "body": "issue (blocking): the error from `save` is ignored.\n\nThe order is announced without being saved.\n\n<details><summary>Details</summary>\n\n`save` rejects when the stock is short, and `confirm` runs anyway: the customer gets the email, the order is not in the database. Awaiting `save` before `confirm` is enough.\n\n</details>" }] }
 ```
 
 Each `body` follows Conventional Comments, and the server checks it: `label: subject` or `label (decoration): subject`, then a blank line and the explanation if it is useful.
+
+**Be as brief as the point allows.** The author reads the subject and, at most, one or two sentences under it: what is wrong and what you suggest. Everything else that helps but is not needed to act (how you got there, the scenario step by step, a code sketch, the alternatives) goes below, in a block GitHub shows folded: `<details><summary>Details</summary>`, a blank line, the text, a blank line, `</details>`. Write the summary word in the language of the comment. No block when there is nothing more to say: most `praise`, `nitpick` and `note` comments are one line. The overall `body` follows the same rule, without a block.
 
 - Labels: `praise`, `nitpick`, `suggestion`, `issue`, `todo`, `question`, `thought`, `chore`, `note`. Decorations: `blocking`, `non-blocking`, `if-minor`.
 - Keep the meaning and the tone of the original note. Write in the user's language, unless they wrote their remarks in another one or ask for the team's. If a note is ambiguous, reread `excerpt` and the code rather than invent.
@@ -138,7 +140,7 @@ The user rereads, corrects, keeps or changes the verdict and publishes from the 
 
 ### `published` and `server-stopped`
 
-`published`: give the review's URL to the user. The page closes and the server stops on their own: run neither `wait` nor `stop` again. `server-stopped`: tell them; running `start` again resumes where they left off.
+`published`: give the review's URL to the user. The page stays on its recap and the server stops on its own: run neither `wait` nor `stop` again. `server-stopped`: tell them; running `start` again resumes where they left off.
 
 ## What the home screen offers for the code review
 
