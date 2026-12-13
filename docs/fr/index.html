@@ -11,7 +11,7 @@
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235b3fc4'/%3E%3Cpath d='M9 16.5l5 5 9-10' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
     <link rel="preload" href="../fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="../landing.css?v=2" />
+    <link rel="stylesheet" href="../landing.css?v=4" />
     <link rel="alternate" hreflang="en" href="https://c18t-com.github.io/pr-review/" />
     <link rel="alternate" hreflang="fr" href="https://c18t-com.github.io/pr-review/fr/" />
   </head>
@@ -30,58 +30,60 @@
     <main>
       <section class="wrap hero">
         <h1>Relis le code de l’IA aussi vite qu’elle l’écrit.</h1>
-        <div class="pitch">
-          <div>
-            <p class="lede">L’IA produit plus de code que jamais. pr-review lit chaque pull request avant toi, vérifie ce qu’elle affirme et te montre l’essentiel.</p>
-            <div class="cmd">
-              <pre>git clone https://github.com/c18t-com/pr-review \
-  ~/.claude/skills/pr-review</pre>
-              <button type="button" data-copy>Copier</button>
-            </div>
-            <p class="then">Puis <code>/pr-review 280</code> dans ton dépôt.</p>
+        <p class="lede">L’IA produit plus de code que jamais. pr-review lit chaque pull request avant toi, vérifie ce qu’elle affirme et te montre l’essentiel.</p>
+        <div class="actions">
+          <a class="go launch" href="../demo/?lang=fr"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor" /></svg>Lancer la démo</a>
+          <div class="cmd">
+            <pre>git clone https://github.com/c18t-com/pr-review ~/.claude/skills/pr-review</pre>
+            <button type="button" data-copy>Copier</button>
           </div>
-
-          <figure class="sheet">
-            <figcaption><code>src/orders/create.ts</code></figcaption>
-            <div class="diff" role="img" aria-label="Diff : la ligne 17 n’attend plus l’enregistrement de la commande">
-              <div><i>16</i><b> </b><span><span class="k">await</span> wallet.<span class="f">debit</span>(userId, total)</span></div>
-              <div class="del"><i>17</i><b>-</b><span><span class="k">const</span> order = <span class="k">await</span> orders.<span class="f">save</span>({ userId, total })</span></div>
-              <div class="add"><i>17</i><b>+</b><span><span class="k">void</span> orders.<span class="f">save</span>({ userId, total })</span></div>
-              <div class="add"><i>18</i><b>+</b><span><span class="k">const</span> order = <span class="k">await</span> orders.<span class="f">findLatest</span>(userId)</span></div>
-            </div>
-            <p class="claim" style="--i: 0"><span class="pill contradicted">Contredit</span><span>Avec un solde suffisant, la commande est enregistrée puis confirmée.</span></p>
-            <p class="claim" style="--i: 1"><span class="pill">Non prouvé</span><span>Une fois le montant manquant payé, la commande est confirmée.</span></p>
-            <p class="claim" style="--i: 2"><span class="pill proven">Prouvé</span><span>Avec un solde insuffisant, la commande demande le montant manquant.</span></p>
-          </figure>
         </div>
+        <p class="then">Puis <code>/pr-review 280</code> dans ton dépôt.</p>
       </section>
 
       <section class="stage">
         <div class="wrap">
-          <h2>Vois par toi-même</h2>
           <a class="launch" href="../demo/?lang=fr">
-            <img src="../home.png" width="2400" height="1520" loading="lazy" alt="Accueil de pr-review : le résumé de la PR et ses points chauds" />
-            <span>Lancer la démo</span>
+            <img src="../home.png" width="2400" height="1520" alt="Accueil de pr-review : le résumé de la PR et ses points chauds" />
+            <span class="go"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor" /></svg>Lancer la démo</span>
           </a>
         </div>
       </section>
 
-      <section class="wrap gains-band">
-        <h2>Ce que ça change</h2>
-        <dl class="gains">
-          <div>
-            <dt>Relis plus vite</dt>
-            <dd>L’agent lit d’abord. Tu vas droit à l’essentiel.</dd>
+      <section class="wrap proof">
+        <div>
+          <h2>Ce que ça change</h2>
+          <dl class="gains">
+            <div>
+              <dt>Relis plus vite</dt>
+              <dd>L’agent lit d’abord. Tu vas droit à l’essentiel.</dd>
+            </div>
+            <div>
+              <dt>Ne rate rien</dt>
+              <dd>Ce qui paraît fragile remonte en points chauds à régler.</dd>
+            </div>
+            <div>
+              <dt>Garde la main</dt>
+              <dd>Rien ne part sur GitHub avant ton clic.</dd>
+            </div>
+            <div>
+              <dt>Pose tes questions</dt>
+              <dd>Elles vont à la session IA de ton abonnement, qui te répond dans la page.</dd>
+            </div>
+          </dl>
+        </div>
+        <figure class="sheet">
+          <figcaption><code>src/orders/create.ts</code></figcaption>
+          <div class="diff" role="img" aria-label="Diff : la ligne 17 n’attend plus l’enregistrement de la commande">
+            <div><i>16</i><b> </b><span><span class="k">await</span> wallet.<span class="f">debit</span>(userId, total)</span></div>
+            <div class="del"><i>17</i><b>-</b><span><span class="k">const</span> order = <span class="k">await</span> orders.<span class="f">save</span>({ userId, total })</span></div>
+            <div class="add"><i>17</i><b>+</b><span><span class="k">void</span> orders.<span class="f">save</span>({ userId, total })</span></div>
+            <div class="add"><i>18</i><b>+</b><span><span class="k">const</span> order = <span class="k">await</span> orders.<span class="f">findLatest</span>(userId)</span></div>
           </div>
-          <div>
-            <dt>Ne rate rien</dt>
-            <dd>Ce qui paraît fragile remonte en points chauds à régler.</dd>
-          </div>
-          <div>
-            <dt>Garde la main</dt>
-            <dd>Rien ne part sur GitHub avant ton clic.</dd>
-          </div>
-        </dl>
+          <p class="claim" style="--i: 0"><span class="pill contradicted">Contredit</span><span>Avec un solde suffisant, la commande est enregistrée puis confirmée.</span></p>
+          <p class="claim" style="--i: 1"><span class="pill">Non prouvé</span><span>Une fois le montant manquant payé, la commande est confirmée.</span></p>
+          <p class="claim" style="--i: 2"><span class="pill proven">Prouvé</span><span>Avec un solde insuffisant, la commande demande le montant manquant.</span></p>
+        </figure>
       </section>
 
       <section class="wrap close" id="install">
@@ -99,20 +101,44 @@
     </footer>
 
     <dialog class="player" aria-label="pr-review sur une pull request inventée">
-      <header><strong>Démo sur une fausse PR</strong><button type="button">Fermer</button></header>
+      <header><strong>Démo</strong><button type="button">Fermer</button></header>
       <iframe title="pr-review sur une pull request inventée"></iframe>
     </dialog>
 
     <script>
       // The demo opens in a large window over the page; without scripts the link opens it on its own
       const player = document.querySelector('.player')
-      document.querySelector('.launch').addEventListener('click', (event) => {
-        event.preventDefault()
-        player.querySelector('iframe').src = event.currentTarget.href
-        player.showModal()
-      })
+      const frame = document.querySelector('.stage .launch')
+      // The picture of the review grows into the window, and the window shrinks back into it
+      const morph = (change) => {
+        if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return change()
+        const from = player.open ? player : frame
+        const to = player.open ? frame : player
+        from.style.viewTransitionName = 'demo'
+        // its own fade would be caught half-way by the snapshot
+        player.classList.add('morph')
+        document
+          .startViewTransition(() => {
+            from.style.viewTransitionName = ''
+            to.style.viewTransitionName = 'demo'
+            change()
+          })
+          .finished.finally(() => {
+            to.style.viewTransitionName = ''
+            player.classList.remove('morph')
+          })
+      }
+      for (const link of document.querySelectorAll('.launch'))
+        link.addEventListener('click', (event) => {
+          event.preventDefault()
+          const href = event.currentTarget.href
+          morph(() => {
+            player.querySelector('iframe').src = href
+            player.showModal()
+          })
+        })
       // the button, or a click outside the window
-      player.addEventListener('click', (event) => (event.target === player || event.target.closest('button')) && player.close())
+      player.addEventListener('click', (event) => (event.target === player || event.target.closest('button')) && morph(() => player.close()))
       // emptied on close: the next launch starts the review again
       player.addEventListener('close', () => player.querySelector('iframe').removeAttribute('src'))
       for (const button of document.querySelectorAll('[data-copy]'))
