@@ -454,6 +454,10 @@ h2 {
   overflow: hidden;
   box-shadow: 0 2rem 5rem oklch(0.12 0.08 285 / 0.6);
 }
+/* The page behind stays where it is while the demo plays */
+html:has(.player[open]) {
+  overflow: hidden;
+}
 .player[open] {
   display: grid;
   grid-template-rows: auto 1fr;
