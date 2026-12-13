@@ -783,6 +783,9 @@ main {
   min-width: 0;
   max-width: 76rem;
   padding: 1rem 1.5rem 6rem;
+}
+/* focused by script so the keys scroll it: no ring, which the global :focus-visible would otherwise draw */
+main:focus-visible {
   outline: none;
 }
 main:has([data-act='split'][aria-pressed='true']) {

@@ -46,11 +46,7 @@
     constructor() {
       // The page resumes a started review in its first unread group. A visitor has not started anything: they land
       // on the home screen. The page opens this stream right after drawing, so the switch happens before it shows.
-      if (!pages.length) {
-        document.querySelector('#groups [data-g="home"]')?.click()
-        // a click made by a script leaves a focus ring a visitor did not ask for; the page sets it once drawn
-        setTimeout(() => document.activeElement?.blur())
-      }
+      if (!pages.length) document.querySelector('#groups [data-g="home"]')?.click()
       pages.push(this)
       setTimeout(() => this.fire('session', 'listening'))
     }
