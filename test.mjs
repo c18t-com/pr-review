@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { splitPatch, loadPlan, resolveAnchor, reviewOptions } from './server.mjs'
+import { splitPatch, loadPlan, resolveAnchor, reviewOptions, weekCounts } from './server.mjs'
 import { parseRows, pairRows, fileZones } from './ui/diff.js'
 import { messages } from './ui/i18n.js'
 
@@ -135,4 +135,11 @@ test('every language has the same keys and placeholders as English', () => {
     // a plural form may drop {count} ("The finding…"), so only compare forms of the same key
     for (const key of Object.keys(dict)) if (!/\.(one|other)$/.test(key)) assert.equal(holes(dict[key]), holes(messages.en[key]), `${lang} ${key}`)
   }
+})
+
+test('weekCounts: reviews per week over the last 12 weeks, oldest first', () => {
+  const now = Date.parse('2026-12-13T12:00:00Z')
+  const days = (count) => new Date(now - count * 864e5).toISOString()
+  const weeks = weekCounts([days(0), days(6), days(7), days(83), days(84), days(-1)], now)
+  assert.deepEqual([weeks.length, weeks[11], weeks[10], weeks[0], weeks.reduce((sum, count) => sum + count)], [12, 2, 1, 1, 4])
 })
