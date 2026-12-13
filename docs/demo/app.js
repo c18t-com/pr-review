@@ -1099,9 +1099,9 @@ function showHome() {
   const good = review.findings.filter((item) => item.verdict === 'justified')
   const bad = review.findings.filter((item) => item.verdict !== 'justified')
   // One row per setting: label on the left, choice on the right, hint below
-  const pick = (name, legend, options, hint = '') => {
+  const pick = (name, legend, options, hint = '', fallback = Object.keys(options)[0]) => {
     const stored = localStorage.getItem(`prr:${name}`)
-    const chosen = [stored, review[name]].find((value) => value in options) ?? Object.keys(options)[0]
+    const chosen = [stored, review[name]].find((value) => value in options) ?? fallback
     return `<div class="opt"><span class="lbl" id="lbl-${name}">${legend}</span><div><div class="seg" role="radiogroup" aria-labelledby="lbl-${name}">${Object.entries(options)
       .map(([value, text]) => `<label><input type="radio" name="${name}" value="${esc(value)}" ${chosen === value ? 'checked' : ''} /><span>${esc(text)}</span></label>`)
       .join('')}</div>${hint ? `<p class="hint">${hint}</p>` : ''}</div></div>`
@@ -1111,6 +1111,7 @@ function showHome() {
     ${pick('command', t('launch.command'), Object.fromEntries(options.commands.map((item) => [item.id, item.id])), options.commands.filter((item) => item.hint).map((item) => `<code>${esc(item.id)}</code>: ${esc(item.hint)}`).join(' · '))}
     ${pick('model', t('launch.model'), Object.fromEntries(options.models.map((name) => [name, name])))}
     ${pick('effort', t('launch.effort'), Object.fromEntries(options.efforts.map((level) => [level, level])), t('launch.effortHint'))}
+    ${/* no default: where the review runs is the user's call, not the page's nor the session's */ pick('runner', t('launch.runner'), { subagent: t('launch.subagent'), session: t('launch.session') }, t('launch.runnerHint'), '')}
     <div class="gh-actions"><button class="btn tonal" type="button" data-act="code-review">${label}</button><button class="link" type="button" data-act="edit-config">${t('launch.edit')}</button></div></form>`
   const field = (label, name, value, hint) => `<label class="fld"><span>${label}</span><input type="text" name="${name}" value="${esc(value)}" />${hint ? `<small class="hint">${hint}</small>` : ''}</label>`
   const commandRow = (item) => `<li><input type="text" name="id" value="${esc(item.id)}" placeholder="${t('config.commandNameHint')}" aria-label="${t('config.commandName')}" /><input type="text" name="hint" value="${esc(item.hint)}" placeholder="${t('config.commandGoalHint')}" aria-label="${t('config.commandGoal')}" /><button class="btn" type="button" data-act="del-command">${t('config.remove')}</button></li>`
@@ -1127,7 +1128,8 @@ function showHome() {
       <p class="hint">${t('config.paths', { personal: esc(options.paths.personal), repo: esc(options.paths.repo) })}</p></fieldset>
     <div class="row"><p class="err" role="alert"></p>${options.source ? `<button class="btn" type="button" data-act="cancel-config">${t('cancel')}</button>` : ''}<button class="btn primary" type="button" data-act="save-config">${t('save')}</button></div>
   </form>`
-  const used = review.model ? ` ${t('review.used', { command: review.command, model: review.model, effort: review.effort })}` : ''
+  const ranBy = review.runner === 'session' ? t('launch.session') : review.model
+  const used = review.model ? ` ${t('review.used', { command: review.command, model: ranBy, effort: review.effort })}` : ''
   const place = (item) => `${esc(item.path)}${item.line ? ` · L${esc(item.line)}` : ''}`
   const rowsHtml = `<ul class="rows">${good.map((item) => `<li><div><p class="where">${place(item)} ${statePill(item.id)}</p><div class="body">${md(item.body)}</div></div><button class="btn" type="button" data-act="goto-finding" data-id="${esc(item.id)}">${t('view')} ${I.right}</button></li>`).join('')}</ul>`
   const reviewHtml =
@@ -1139,7 +1141,7 @@ function showHome() {
          ${S.session === 'away' || S.session === 'down' ? `<p class="prose err">${t('session.silent')}</p>` : '<i class="sk block"></i>'}`
       : review.status === 'done'
         ? `<p class="prose">${good.length ? plural('review.done', good.length) : t('review.doneNone')}${bad.length ? `, ${plural('review.rejected', bad.length)}` : ''}.${good.some((item) => !S.data.state.findings[item.id]) ? ` ${t('review.decide')}` : ''}</p>
-           ${review.model ? `<p class="hint by-run">${t('review.runWith', { command: esc(review.command), model: esc(review.model), effort: esc(review.effort) })}</p>` : ''}
+           ${review.model ? `<p class="hint by-run">${t('review.runWith', { command: esc(review.command), model: esc(ranBy), effort: esc(review.effort) })}</p>` : ''}
            ${rowsHtml}
            ${bad.length ? `<details class="card"><summary><span class="tag">${plural('review.rejectedTitle', bad.length)}</span></summary>${bad.map((item) => `<div class="msg"><p class="where">${place(item)}</p><div class="body">${md(item.body)}</div><div class="uc"><p class="by"><b>${t('review.whyNot')}</b></p><div class="body">${md(item.proof)}</div></div></div>`).join('')}</details>` : ''}
            <details class="again"><summary>${t('review.again')}</summary>${launch(t('review.rerun'))}</details>`
@@ -1737,11 +1739,12 @@ const acts = {
   },
   'code-review': async (el) => {
     const form = el.closest('form')
-    const choice = { command: form.elements.command.value, model: form.elements.model.value, effort: form.elements.effort.value }
-    if (!choice.command || !choice.model || !choice.effort) return toast(t('launch.missing'))
+    const choice = { command: form.elements.command.value, model: form.elements.model.value, effort: form.elements.effort.value, runner: form.elements.runner.value }
+    if (!choice.command || !choice.model || !choice.effort || !choice.runner) return toast(t('launch.missing'))
     localStorage.setItem('prr:command', choice.command)
     localStorage.setItem('prr:model', choice.model)
     localStorage.setItem('prr:effort', choice.effort)
+    localStorage.setItem('prr:runner', choice.runner)
     try {
       S.data.review = await api('/api/code-review', choice)
       renderReviewing()
