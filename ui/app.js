@@ -2157,6 +2157,15 @@ function renderFacts() {
 function listen() {
   const source = new EventSource(`/api/events?key=${KEY}`)
   let lost = false
+  // The server stays up while this tab is on screen, even when no session listens (a long code review, a pause)
+  const alive = () => document.visibilityState === 'visible' && api('/api/alive', {}).catch(() => {})
+  setInterval(alive, 60e3)
+  document.addEventListener('visibilitychange', alive)
+  alive()
+  // Commits arrived after the one being read: what is shown is no longer the whole PR
+  const moved = () => toast(t('head.moved'), { error: true })
+  if (S.data.headMoved) moved()
+  source.addEventListener('head', moved)
   source.addEventListener('session', (event) => setSession(JSON.parse(event.data)))
   source.addEventListener('answer', (event) => {
     const { id, answer, turns } = JSON.parse(event.data)

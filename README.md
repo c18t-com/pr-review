@@ -102,7 +102,7 @@ It runs `git pull --ff-only` in the skill's folder and refuses if it has local c
 On first launch, the page asks which review commands, models and effort levels to offer, then saves the file:
 
 - `~/.config/pr-review/config.json` for yourself;
-- `.pr-review.json` at the repository root for the team, to be committed. It takes precedence.
+- `.pr-review.json` at the repository root for the team, to be committed. It takes precedence, except in the review of a PR that adds or changes it: until it is merged, it is only its author's proposal.
 
 ```json
 {
@@ -122,7 +122,7 @@ On first launch, the page asks which review commands, models and effort levels t
 
 The server refuses whatever is incomplete and says what to fix, so the result does not depend on the model. `SKILL.md` tells the agent how to write its part.
 
-**Local only.** The server listens on `127.0.0.1`, stops when you leave the review from the page or after 30 minutes without an agent listening, and serves the page only with the key in the link the agent gives. The state of a review is readable only by your user.
+**Local only.** The server listens on `127.0.0.1`, stops when you leave the review from the page or after 30 minutes with neither an agent listening nor the page on screen, and serves the page only with the key in the link the agent gives. The state of a review is readable only by your user.
 
 ## Development
 

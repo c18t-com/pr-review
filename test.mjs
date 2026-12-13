@@ -159,3 +159,79 @@ test('activity keeps what says something, newcomers names who posted since', () 
 test('the demo on the landing page serves the current page', () => {
   for (const [name, content] of demoFiles()) assert.equal(fs.readFileSync(new URL(`docs/demo/${name}`, import.meta.url), 'utf8'), content, `docs/demo/${name} is behind ui/: run node demo.mjs`)
 })
+
+test('resolveAnchor reports a text found on several lines, loadPlan refuses it', () => {
+  const patch = '@@ -1,2 +1,3 @@\n keep\n+return null\n+return null\n'
+  assert.deepEqual(resolveAnchor(patch, { match: 'return null' }), { line: 2, twins: 2 })
+  assert.deepEqual(resolveAnchor(patch, { match: 'return null', line: 3 }), { line: 3 })
+  const files = [{ path: 'a.go', status: 'modified' }]
+  const { errors, explains } = loadPlan({ summary: 's', groups: [{ ...GROUP, files: ['a.go'] }], explains: [{ path: 'a.go', match: 'return null', body: 'b', useCase: 'u' }] }, files, new Map([['a.go', patch]]))
+  assert.match(errors.join('\n'), /on 2 lines of the diff/)
+  assert.deepEqual(explains, [])
+})
+
+test('reviewOptions leaves out the repository file when the PR itself brings it, and names a broken file', async () => {
+  const { mkdtempSync, writeFileSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const repo = mkdtempSync(join(tmpdir(), 'prr-repo-'))
+  const home = mkdtempSync(join(tmpdir(), 'prr-home-'))
+  delete process.env.XDG_CONFIG_HOME
+  writeFileSync(join(repo, '.pr-review.json'), JSON.stringify({ commands: [{ id: 'not-a-review', hint: 'bugs' }] }))
+  assert.equal(reviewOptions(repo, home).commands[0].id, 'not-a-review')
+  assert.deepEqual([reviewOptions(repo, home, false).source, reviewOptions(repo, home, false).commands[0].id], [null, 'code-review'])
+  writeFileSync(join(repo, '.pr-review.json'), '{ broken')
+  assert.throws(() => reviewOptions(repo, home), /\.pr-review\.json is not valid JSON/)
+})
+
+test('the server refuses what does not carry its key or its token, and survives a malformed key', async () => {
+  const { mkdtempSync, writeFileSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const { execFileSync, spawn } = await import('node:child_process')
+  const http = await import('node:http')
+  const repo = mkdtempSync(join(tmpdir(), 'prr-git-'))
+  const dir = mkdtempSync(join(tmpdir(), 'prr-state-'))
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd: repo, encoding: 'utf8' })
+  git('init', '-q')
+  writeFileSync(join(repo, 'a.txt'), 'one\n')
+  git('add', '.')
+  git('commit', '-qm', 'base')
+  const mergeBase = git('rev-parse', 'HEAD').trim()
+  writeFileSync(join(repo, 'a.txt'), 'one\ntwo\n')
+  git('commit', '-qam', 'head')
+  const headSha = git('rev-parse', 'HEAD').trim()
+  const files = splitPatch(git('diff', mergeBase, headSha)).map(({ patch, ...file }) => file)
+  writeFileSync(join(dir, 'meta.json'), JSON.stringify({ repo: 'o/r', repoDir: repo, pr: { id: 'PR_1', number: 1, title: 't', url: 'https://github.com/o/r/pull/1', author: 'bob' }, viewer: 'me', mergeBase, headSha, threads: [], reviews: [], comments: [], files }))
+  writeFileSync(join(dir, 'plan.json'), JSON.stringify({ summary: 's', groups: [{ ...GROUP, files: ['a.txt'] }] }))
+  // a question a previous session received and never answered
+  writeFileSync(join(dir, 'state.json'), JSON.stringify({ items: [{ id: 'q1', kind: 'question', anchor: { type: 'general' }, text: 'why?', excerpt: '' }, { id: 'q2', kind: 'question', anchor: { type: 'general' }, text: 'done?', excerpt: '', answer: 'yes' }] }))
+  const child = spawn(process.execPath, [new URL('server.mjs', import.meta.url).pathname, 'serve', dir, '--no-open'], { stdio: 'ignore', env: { ...process.env, XDG_CONFIG_HOME: dir } })
+  try {
+    for (let tries = 0; tries < 50 && !fs.existsSync(join(dir, 'server.json')); tries++) await new Promise((done) => setTimeout(done, 100))
+    const { port, token, url } = JSON.parse(fs.readFileSync(join(dir, 'server.json'), 'utf8'))
+    const key = url.split('#')[1]
+    const ask = (route, { method = 'GET', headers = {}, body } = {}) =>
+      new Promise((resolve, reject) => {
+        const req = http.request({ host: '127.0.0.1', port, path: route, method, headers }, (res) => {
+          let text = ''
+          res.on('data', (chunk) => (text += chunk)).on('end', () => resolve([res.statusCode, text]))
+        })
+        req.on('error', reject).end(body)
+      })
+    const json = { 'content-type': 'application/json' }
+    assert.equal((await ask('/api/review'))[0], 403)
+    assert.equal((await ask(`/api/review?key=${'%C3%A9'.repeat(32)}`))[0], 403) // 32 characters, 64 bytes: used to stop the server
+    assert.equal((await ask('/api/review', { headers: { 'x-page-key': key, host: `evil.test:${port}` } }))[0], 403)
+    assert.equal((await ask('/api/alive', { method: 'POST', headers: { ...json, 'x-page-key': key, origin: 'https://evil.test' }, body: '{}' }))[0], 403)
+    assert.equal((await ask('/api/alive', { method: 'POST', headers: { 'x-page-key': key, 'content-type': 'text/plain' }, body: '{}' }))[0], 415)
+    assert.equal((await ask('/session/stop', { method: 'POST', headers: json, body: '{}' }))[0], 403)
+    assert.equal((await ask('/api/alive', { method: 'POST', headers: { ...json, 'x-page-key': key }, body: '{}' }))[0], 200)
+    const [code, text] = await ask('/api/review', { headers: { 'x-page-key': key } })
+    assert.deepEqual([code, JSON.parse(text).headMoved, JSON.parse(text).groups.length], [200, false, 1])
+    assert.deepEqual(JSON.parse((await ask('/session/wait', { headers: { 'x-token': token } }))[1]).map((event) => [event.type, event.id, event.text]), [['question', 'q1', 'why?']])
+    assert.equal((await ask('/session/stop', { method: 'POST', headers: { ...json, 'x-token': token }, body: '{}' }))[0], 200)
+  } finally {
+    child.kill()
+  }
+})

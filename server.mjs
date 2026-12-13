@@ -12,7 +12,7 @@ import { parseRows } from './ui/diff.js'
 const UI_DIR = path.join(import.meta.dirname, 'ui')
 const ROOT = path.join(process.env.XDG_STATE_HOME || path.join(os.homedir(), '.local/state'), 'pr-review')
 const BUSY_MS = 10 * 60e3 // no listener for less than this: the session is handling an event
-const IDLE_EXIT_MS = 30 * 60e3 // no session for longer than this: the server exits
+const IDLE_EXIT_MS = 30 * 60e3 // no session and no page on screen for longer than this: the server exits
 
 const sha = (text) => crypto.createHash('sha1').update(text).digest('hex').slice(0, 12)
 const run = (cmd, args, opts = {}) =>
@@ -39,7 +39,10 @@ export const weekCounts = (dates, now = Date.now()) => {
   }
   return weeks
 }
-const sameToken = (given, expected) => typeof given === 'string' && given.length === expected.length && crypto.timingSafeEqual(Buffer.from(given), Buffer.from(expected))
+const sameToken = (given, expected) => {
+  const [one, two] = [Buffer.from(String(given ?? '')), Buffer.from(expected)]
+  return one.length === two.length && crypto.timingSafeEqual(one, two) // lengths in bytes: timingSafeEqual throws otherwise
+}
 const fail = (message) => {
   console.error(message)
   process.exit(1)
@@ -82,7 +85,7 @@ export function splitPatch(text) {
 const fullDiff = (meta) =>
   splitPatch(git(meta.repoDir, 'diff', '--no-color', '--no-ext-diff', '-M', meta.mergeBase, meta.headSha))
 
-const THREADS_QUERY = `query($id:ID!){viewer{login avatarUrl(size:64)} node(id:$id){...on PullRequest{author{login avatarUrl(size:64)} reviewThreads(first:100){nodes{
+const THREADS_QUERY = `query($id:ID!){viewer{login avatarUrl(size:64)} node(id:$id){...on PullRequest{headRefOid author{login avatarUrl(size:64)} reviewThreads(first:100){nodes{
   id isResolved isOutdated path line startLine diffSide subjectType
   comments(first:50){nodes{author{login avatarUrl(size:64)} body createdAt url}}}}
   reviews(last:30){nodes{author{login avatarUrl(size:64)} state body createdAt url comments{totalCount}}}
@@ -118,7 +121,7 @@ function prepare(arg) {
   const cwd = process.cwd()
   const fields = 'id,number,title,url,author,baseRefName,headRefName,state,isDraft'
   const pr = JSON.parse(run('gh', ['pr', 'view', ...(arg ? [arg] : []), '--json', fields]))
-  const [, owner, name] = pr.url.match(/github\.com\/([^/]+)\/([^/]+)\/pull\//)
+  const [, owner, name] = pr.url.match(/^https?:\/\/[^/]+\/([^/]+)\/([^/]+)\/pull\//) ?? fail(`Unexpected PR URL: ${pr.url}`)
   const here = run('gh', ['repo', 'view', '--json', 'nameWithOwner', '-q', '.nameWithOwner'], { cwd }).trim()
   if (here.toLowerCase() !== `${owner}/${name}`.toLowerCase())
     fail(`This PR is in ${owner}/${name}: run the command from a clone of that repository (here: ${here}).`)
@@ -149,8 +152,9 @@ function prepare(arg) {
   writeJson(path.join(dir, 'meta.json'), meta)
 
   const state = readJson(path.join(dir, 'state.json'), { viewed: {} })
-  const oldHash = Object.fromEntries((previous?.files ?? []).map((file) => [file.path, file.hash]))
   const planExists = fs.existsSync(path.join(dir, 'plan.json'))
+  // The plan is compared with the commit it was last valid on: a prepare run twice must not make an old plan look current
+  const checked = (planExists && readJson(path.join(dir, CHECKED), null)) || (previous && { headSha: previous.headSha, hashes: Object.fromEntries(previous.files.map((file) => [file.path, file.hash])) })
   console.log(
     JSON.stringify(
       {
@@ -161,9 +165,9 @@ function prepare(arg) {
         threads: meta.threads.length,
         resume: {
           planExists,
-          planStale: planExists && previous?.headSha !== headSha,
+          planStale: planExists && checked?.headSha !== headSha,
           viewedKept: meta.files.filter((file) => state.viewed[file.path] === file.hash).length,
-          changedSinceLastPass: previous ? meta.files.filter((file) => oldHash[file.path] !== file.hash).map((file) => file.path) : [],
+          changedSinceLastPass: checked ? meta.files.filter((file) => checked.hashes[file.path] !== file.hash).map((file) => file.path) : [],
         },
         files: meta.files.map(({ hash, ...file }) => file),
         update: updateStatus(),
@@ -174,6 +178,9 @@ function prepare(arg) {
     ),
   )
 }
+
+const CHECKED = 'plan.checked.json' // the commit and the file hashes the plan was last valid on
+const markChecked = (dir, meta) => writeJson(path.join(dir, CHECKED), { headSha: meta.headSha, hashes: Object.fromEntries(meta.files.map((file) => [file.path, file.hash])) })
 
 // Tool-produced files: always put in a collapsed group, the plan has no say.
 const GENERATED_NAME = /(^|\/)(go\.sum|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|Cargo\.lock|composer\.lock|Gemfile\.lock|poetry\.lock|uv\.lock)$|_templ\.go$|\.pb\.go$|\.gen\.[a-z]+$|_gen\.go$|\.min\.(js|css)$|\.snap$/
@@ -206,8 +213,11 @@ export function resolveAnchor(patch, item) {
   const changed = hits.filter((row) => row.t !== ' ')
   const pool = changed.length ? changed : hits
   const best = item.line ? pool.reduce((near, row) => (Math.abs(number(row) - item.line) < Math.abs(number(near) - item.line) ? row : near)) : pool[0]
-  return { line: number(best) }
+  // Several lines carry this text and nothing says which: the caller refuses instead of taking the first
+  return { line: number(best), ...(pool.length > 1 && !item.line && { twins: pool.length }) }
 }
+const anchorError = (item, anchor) =>
+  anchor?.twins ? `match "${item.match}" is on ${anchor.twins} lines of the diff: make it longer until it designates one` : !anchor && (item.match ? `match "${item.match}" not found in the diff` : 'match missing (the exact text of a diff line)')
 
 const LABEL_MAX = 30
 // A proof is read by a person: where it was read goes in refs, which the page keeps out of the way
@@ -288,8 +298,8 @@ export function loadPlan(plan, files, patches = new Map()) {
     for (const field of ['body', 'useCase']) if (!text(item[field])) errors.push(`${where}: ${field} missing`)
     checkDiagrams(item, where)
     const anchor = resolveAnchor(patches.get(item.path) ?? '', item)
-    if (!anchor) return errors.push(`${where}: ${item.match ? `match "${item.match}" not found in the diff` : 'match missing (the exact text of a diff line)'}`) && []
-    return [{ side: 'RIGHT', ...item, ...anchor }]
+    if (anchorError(item, anchor)) return errors.push(`${where}: ${anchorError(item, anchor)}`) && []
+    return [{ side: 'RIGHT', ...item, line: anchor.line }]
   })
   const summary = text(plan.summary)
   if (!summary) errors.push('summary missing: what the PR does, in two or three sentences')
@@ -313,10 +323,18 @@ export const configPaths = (repoDir, home = os.homedir()) => ({
 })
 // An id ends up in the instruction given to the agent: nothing but a name, wherever the file comes from
 const SAFE_ID = /^[A-Za-z0-9_.:\/-]{1,64}$/
-export function reviewOptions(repoDir, home = os.homedir()) {
+export function reviewOptions(repoDir, home = os.homedir(), trustRepo = true) {
   const paths = configPaths(repoDir, home)
-  const source = ['repo', 'personal'].find((key) => readJson(paths[key], null))
-  const found = source ? readJson(paths[source]) : {}
+  const read = (key) => {
+    try {
+      return readJson(paths[key], null)
+    } catch (err) {
+      throw new Error(`${paths[key]} is not valid JSON: ${err.message}`)
+    }
+  }
+  // A file the PR itself adds or changes is its author's word, not the team's: it does not choose what the agent runs
+  const source = (trustRepo ? ['repo', 'personal'] : ['personal']).find(read)
+  const found = source ? read(source) : {}
   const list = (key) => {
     const kept = (Array.isArray(found[key]) ? found[key] : []).filter((item) => SAFE_ID.test(typeof item === 'string' ? item : String(item?.id ?? '')))
     return kept.length ? kept : DEFAULT_OPTIONS[key]
@@ -338,12 +356,13 @@ function loadReview(dir) {
   const plan = loadPlan(readJson(path.join(dir, 'plan.json')), meta.files, patches)
   plan.warnings.forEach((line) => console.error(`note: ${line}`))
   if (plan.errors.length) fail(`Plan refused, fix ${path.join(dir, 'plan.json')}:\n- ${plan.errors.join('\n- ')}`)
-  return { meta, plan, patches, options: reviewOptions(meta.repoDir) }
+  return { meta, plan, patches, options: reviewOptions(meta.repoDir, undefined, !meta.files.some((file) => file.path === '.pr-review.json')) }
 }
 
 function serve(dir, { open = true } = {}) {
   const { meta, plan, patches, ...loaded } = loadReview(dir)
   let { options } = loaded
+  const trustRepo = !meta.files.some((file) => file.path === '.pr-review.json')
   const hashes = new Map(meta.files.map((file) => [file.path, file.hash]))
 
   const stateFile = path.join(dir, 'state.json')
@@ -352,6 +371,13 @@ function serve(dir, { open = true } = {}) {
   const reviewLost = state.review.status === 'pending' && !state.outbox.some((event) => event.type === 'review')
   if (state.review.headSha && state.review.headSha !== meta.headSha) state.review = { status: 'none', findings: [] }
   else if (reviewLost) state.review.status = state.review.findings?.length ? 'done' : 'none'
+  // Same for a question: handed to a session that never answered, it is asked again
+  for (const item of state.items) {
+    const open = item.turns?.find((turn) => turn.a == null)
+    if (item.kind !== 'question' || (item.answer != null && !open) || state.outbox.some((event) => event.id === item.id)) continue
+    const turns = (item.turns ?? []).filter((turn) => turn.a != null)
+    state.outbox.push(open && item.answer != null ? { type: 'question', id: item.id, anchor: item.anchor, text: open.q, excerpt: item.excerpt, history: [{ question: item.text, answer: item.answer }, ...turns.map((turn) => ({ question: turn.q, answer: turn.a }))] } : { type: 'question', id: item.id, anchor: item.anchor, text: item.text, excerpt: item.excerpt })
+  }
   const justified = () => state.review.findings.filter((item) => item.verdict === 'justified')
   for (const [file, hash] of Object.entries(state.viewed)) if (hashes.get(file) !== hash) delete state.viewed[file]
   const save = () => writeJson(stateFile, state)
@@ -385,6 +411,8 @@ function serve(dir, { open = true } = {}) {
     flush()
   }
 
+  let headMoved = false // commits arrived on the PR after the one this review reads
+  let lastPage = 0 // last time the page said it was on screen
   const contextCache = new Map()
   const headLines = (file) => {
     if (!contextCache.has(file)) {
@@ -413,6 +441,7 @@ function serve(dir, { open = true } = {}) {
     comments: meta.comments ?? [],
     state: { viewed: state.viewed, items: state.items, findings: state.findings, draft: state.draft, published: state.published },
     session: sessionStatus(),
+    headMoved,
   })
 
   const pending = () => [
@@ -429,6 +458,9 @@ function serve(dir, { open = true } = {}) {
   function publish(recap = {}) {
     const draft = state.draft
     if (draft.status !== 'ready') throw new Error('No draft ready.')
+    // An approval covers the whole PR: refused when commits arrived after the one that was read
+    if (draft.verdict === 'APPROVE' && gql('query($id:ID!){node(id:$id){...on PullRequest{headRefOid}}}', { id: meta.pr.id }).node.headRefOid !== meta.headSha)
+      throw Object.assign(new Error('The PR has new commits since this review was prepared: run the skill again to read them before approving, or choose another verdict.'), { code: 409 })
     const kept = draft.items.filter((item) => !item.drop && item.body.trim())
     const general = kept.filter((item) => item.anchor.type === 'general').map((item) => item.body.trim())
     const body = [draft.body?.trim(), ...general].filter(Boolean).join('\n\n')
@@ -436,6 +468,7 @@ function serve(dir, { open = true } = {}) {
       `mutation($pr:ID!,$oid:GitObjectID!){addPullRequestReview(input:{pullRequestId:$pr,commitOID:$oid}){pullRequestReview{id}}}`,
       { pr: meta.pr.id, oid: meta.headSha },
     ).addPullRequestReview.pullRequestReview.id
+    let url
     try {
       for (const item of kept) {
         const { type, path: file, line, startLine, side, startSide, threadId } = item.anchor
@@ -453,23 +486,10 @@ function serve(dir, { open = true } = {}) {
           gql(`mutation($input:AddPullRequestReviewThreadInput!){addPullRequestReviewThread(input:$input){clientMutationId}}`, { input })
         }
       }
-      const url = gql(
+      url = gql(
         `mutation($input:SubmitPullRequestReviewInput!){submitPullRequestReview(input:$input){pullRequestReview{url}}}`,
         { input: { pullRequestReviewId: reviewId, event: draft.verdict ?? 'COMMENT', body } },
       ).submitPullRequestReview.pullRequestReview.url
-      const sent = new Set(draft.items.map((item) => item.id))
-      state.items.forEach((item) => sent.has(item.id) && (item.published = true))
-      for (const id of Object.keys(state.findings)) if (sent.has(id)) state.findings[id] = 'published'
-      state.draft = { status: 'none' }
-      state.published.push({ url, at: new Date().toISOString() })
-      save()
-      emit({ type: 'published', url })
-      setTimeout(shutdown, 1500) // the review is sent: time to answer the page and the session, then exit
-      // every review published from this machine, whatever the PR: the recap shows how regular they are
-      const file = path.join(ROOT, 'history.json')
-      const history = [...readJson(file, []), { at: new Date().toISOString(), pr: meta.pr.url, minutes: Math.round(+recap.minutes) || 0 }]
-      writeJson(file, history)
-      return { url, weeks: weekCounts(history.map((entry) => entry.at)) }
     } catch (err) {
       // a pending review would block the next one: remove it before returning the error
       try {
@@ -477,6 +497,24 @@ function serve(dir, { open = true } = {}) {
       } catch {}
       throw err
     }
+    const sent = new Set(draft.items.map((item) => item.id))
+    state.items.forEach((item) => sent.has(item.id) && (item.published = true))
+    for (const id of Object.keys(state.findings)) if (sent.has(id)) state.findings[id] = 'published'
+    state.draft = { status: 'none' }
+    state.published.push({ url, at: new Date().toISOString() })
+    save()
+    emit({ type: 'published', url })
+    setTimeout(shutdown, 1500) // the review is sent: time to answer the page and the session, then exit
+    // every review published from this machine, whatever the PR: the recap shows how regular they are.
+    // The review is on GitHub by now: a history that cannot be read or written only empties the frieze.
+    const mine = { at: new Date().toISOString(), pr: meta.pr.url, minutes: Math.round(+recap.minutes) || 0 }
+    let history = [mine]
+    try {
+      const file = path.join(ROOT, 'history.json')
+      history = [...readJson(file, []), mine]
+      writeJson(file, history)
+    } catch {}
+    return { url, weeks: weekCounts(history.map((entry) => entry.at)) }
   }
 
   const routes = {
@@ -572,10 +610,10 @@ function serve(dir, { open = true } = {}) {
         if (!config[key].length) throw Object.assign(new Error(`At least one ${label} is required.`), { code: 400 })
       const bad = [...config.commands.map((item) => item.id), ...config.models, ...config.efforts].find((id) => !SAFE_ID.test(id))
       if (bad) throw Object.assign(new Error(`"${bad}": a name only contains letters, digits and . _ : / -`), { code: 400 })
-      const file = options.paths[body.target === 'repo' ? 'repo' : 'personal']
+      const file = options.paths[body.target === 'repo' && trustRepo ? 'repo' : 'personal']
       fs.mkdirSync(path.dirname(file), { recursive: true })
       writeJson(file, config)
-      options = reviewOptions(meta.repoDir)
+      options = reviewOptions(meta.repoDir, undefined, trustRepo)
       return options
     },
     'POST /api/finish': (query, body) => {
@@ -619,7 +657,9 @@ function serve(dir, { open = true } = {}) {
       // plan.json keeps the revision, so a restart does not bring the old verdict back
       const file = path.join(dir, 'plan.json')
       const raw = readJson(file)
-      Object.assign(raw.groups[plan.groups.indexOf(group)].checks[item.anchor.check], next)
+      // by id: groups left without a file are not in plan.groups, so ranks differ
+      const kept = raw.groups.find((candidate, index) => ((typeof candidate.id === 'string' && candidate.id.trim()) || `g${index}`) === group.id)?.checks?.[item.anchor.check]
+      if (kept) Object.assign(kept, next)
       writeJson(file, raw)
       broadcast('check', { group: group.id, at: item.anchor.check, check })
       return {}
@@ -650,8 +690,8 @@ function serve(dir, { open = true } = {}) {
         for (const field of ['body', 'proof']) if (!String(item[field] ?? '').trim()) problems.push(`${where}: ${field} missing`)
         if (!['justified', 'unjustified'].includes(item.verdict)) problems.push(`${where}: verdict must be justified or unjustified`)
         const anchor = resolveAnchor(patches.get(item.path) ?? '', item)
-        if (!anchor && item.verdict === 'justified') problems.push(`${where}: ${item.match ? `match "${item.match}" not found in the diff` : 'match missing (the exact text of a diff line)'}`)
-        return { side: 'RIGHT', ...item, ...anchor, id: sha(`${item.path}:${item.match ?? item.line}:${item.body}`) }
+        if (anchorError(item, anchor) && item.verdict === 'justified') problems.push(`${where}: ${anchorError(item, anchor)}`)
+        return { side: 'RIGHT', ...item, ...(anchor && { line: anchor.line }), id: sha(`${item.path}:${item.match ?? item.line}:${item.body}`) }
       })
       if (!Array.isArray(body.findings)) problems.push('findings must be an array, empty if the review finds nothing')
       if (problems.length) throw refuse(problems)
@@ -702,6 +742,8 @@ function serve(dir, { open = true } = {}) {
       return { items: state.draft.items.length }
     },
     // The user leaves from the page: the listening session is told directly, not through the outbox, so a later `serve` does not replay it
+    // The page says it is on screen: the server stays up for its reader, even with no session listening
+    'POST /api/alive': () => ((lastPage = Date.now()), {}),
     'POST /api/quit': () => {
       waiters.forEach((res) => res.end('[{"type":"quit"}]'))
       setTimeout(shutdown, 300)
@@ -778,7 +820,9 @@ function serve(dir, { open = true } = {}) {
       asking = false
       let fresh
       try {
-        fresh = activity(JSON.parse(stdout).data.node)
+        const node = JSON.parse(stdout).data.node
+        fresh = activity(node)
+        if (!headMoved && node.headRefOid && node.headRefOid !== meta.headSha) broadcast('head', (headMoved = true))
       } catch {
         return // offline or refused: the next round will tell
       }
@@ -802,7 +846,7 @@ function serve(dir, { open = true } = {}) {
   process.on('SIGINT', shutdown).on('SIGTERM', shutdown)
   setInterval(() => {
     announce()
-    if (!waiters.length && Date.now() - lastSession > IDLE_EXIT_MS) shutdown()
+    if (!waiters.length && Date.now() - Math.max(lastSession, lastPage) > IDLE_EXIT_MS) shutdown()
   }, 30e3).unref()
 
   // Stable port per PR: the tab already open finds the server again after a restart.
@@ -822,7 +866,7 @@ function serve(dir, { open = true } = {}) {
 // CLI calls to the running server.
 function call(dir, method, route, body) {
   const info = readJson(path.join(dir, 'server.json'), null)
-  if (!info) return Promise.reject(new Error('Server stopped: run `serve` again.'))
+  if (!info) return Promise.reject(new Error('Server stopped: run `start` again.'))
   return new Promise((resolve, reject) => {
     const req = http.request({ host: '127.0.0.1', port: info.port, path: route, method, headers: { 'x-token': info.token, 'content-type': 'application/json' } }, (res) => {
       let text = ''
@@ -830,7 +874,7 @@ function call(dir, method, route, body) {
       res.on('end', () => (res.statusCode === 200 ? resolve(text) : reject(new Error(text))))
       res.on('close', () => resolve(text)) // server cut off while waiting
     })
-    req.on('error', () => reject(new Error('Server stopped: run `serve` again.')))
+    req.on('error', () => reject(new Error('Server stopped: run `start` again.')))
     req.end(body === undefined ? undefined : JSON.stringify(body))
   })
 }
@@ -871,13 +915,15 @@ async function main([command, ...args]) {
   if (command === 'prepare') return prepare(args[0])
   if (command === 'update') return update()
   if (command === 'check') {
-    const { plan } = loadReview(dir)
+    const { plan, meta } = loadReview(dir)
+    markChecked(dir, meta)
     return console.log(`Plan valid: ${plan.groups.length} groups, ${plan.explains.length} explanations. Run: start ${dir}`)
   }
   if (command === 'start') {
     // Starts the server detached and returns: no need for a tool-specific "background task".
     await call(dir, 'POST', '/session/stop', {}).then(() => new Promise((done) => setTimeout(done, 300)), () => {})
     loadReview(dir) // an invalid plan stops here, with its errors
+    fs.rmSync(path.join(dir, 'server.json'), { force: true }) // left by a server that died: not the new one
     const log = fs.openSync(path.join(dir, 'server.log'), 'w')
     spawn(process.execPath, [fileURLToPath(import.meta.url), 'serve', dir, ...args.slice(1)], { cwd: process.cwd(), detached: true, stdio: ['ignore', log, log] }).unref()
     for (let tries = 0; tries < 50 && !fs.existsSync(path.join(dir, 'server.json')); tries++) await new Promise((done) => setTimeout(done, 100))
@@ -897,7 +943,7 @@ async function main([command, ...args]) {
       console.log(`[]\n# Nothing yet. Run again: node ${fileURLToPath(import.meta.url)} wait ${dir}${seconds ? ` --timeout ${seconds}` : ''}`)
       process.exit(0)
     }
-    if (!events) fail('[{"type":"server-stopped"}]\n# The server is stopped. Tell the user; `serve` resumes where it left off.')
+    if (!events) fail('[{"type":"server-stopped"}]\n# The server is stopped. Tell the user; `start` resumes where it left off.')
     console.log(events)
     // The instructions come with each event: they do not rely on the model's memory.
     const self = `node ${fileURLToPath(import.meta.url)}`
