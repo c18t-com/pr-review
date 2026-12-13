@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>pr-review : relis le code de l’IA aussi vite qu’elle l’écrit</title>
+    <meta name="description" content="pr-review lit chaque pull request avant toi, vérifie ce qu’elle affirme et te montre l’essentiel." />
+    <meta property="og:title" content="pr-review" />
+    <meta property="og:description" content="pr-review lit chaque pull request avant toi, vérifie ce qu’elle affirme et te montre l’essentiel." />
+    <meta property="og:image" content="https://c18t-com.github.io/pr-review/home.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235b3fc4'/%3E%3Cpath d='M9 16.5l5 5 9-10' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+    <link rel="preload" href="../fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="../landing.css" />
+    <link rel="alternate" hreflang="en" href="https://c18t-com.github.io/pr-review/" />
+    <link rel="alternate" hreflang="fr" href="https://c18t-com.github.io/pr-review/fr/" />
+  </head>
+  <body>
+    <header class="wrap top">
+      <span class="mark">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--accent)" /><path d="M9 16.5l5 5 9-10" fill="none" stroke="var(--on-accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        pr-review
+      </span>
+      <nav>
+        <a href="../" hreflang="en" lang="en">English</a>
+        <a href="https://github.com/c18t-com/pr-review">Code source sur GitHub</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="wrap hero">
+        <h1>Relis le code de l’IA aussi vite qu’elle l’écrit.</h1>
+        <div class="pitch">
+          <div>
+            <p class="lede">L’IA produit plus de code que jamais. pr-review lit chaque pull request avant toi, vérifie ce qu’elle affirme et te montre l’essentiel.</p>
+            <div class="cmd">
+              <pre>git clone https://github.com/c18t-com/pr-review \
+  ~/.claude/skills/pr-review</pre>
+              <button type="button" data-copy>Copier</button>
+            </div>
+            <p class="then">Puis <code>/pr-review 280</code> dans ton dépôt.</p>
+          </div>
+
+          <figure class="sheet">
+            <figcaption><span>Une PR inventée, telle que pr-review la lit</span><code>src/orders/create.ts</code></figcaption>
+            <div class="diff" role="img" aria-label="Diff : la ligne 17 n’attend plus l’enregistrement de la commande">
+              <div><i>16</i><b> </b><span><span class="k">await</span> wallet.<span class="f">debit</span>(userId, total)</span></div>
+              <div class="del"><i>17</i><b>-</b><span><span class="k">const</span> order = <span class="k">await</span> orders.<span class="f">save</span>({ userId, total })</span></div>
+              <div class="add"><i>17</i><b>+</b><span><span class="k">void</span> orders.<span class="f">save</span>({ userId, total })</span></div>
+              <div class="add"><i>18</i><b>+</b><span><span class="k">const</span> order = <span class="k">await</span> orders.<span class="f">findLatest</span>(userId)</span></div>
+            </div>
+            <p class="claim" style="--i: 0"><span class="pill contradicted">Contredit</span><span>Avec un solde suffisant, la commande est enregistrée puis confirmée.</span></p>
+            <p class="claim" style="--i: 1"><span class="pill">Non prouvé</span><span>Une fois le montant manquant payé, la commande est confirmée.</span></p>
+            <p class="claim" style="--i: 2"><span class="pill proven">Prouvé</span><span>Avec un solde insuffisant, la commande demande le montant manquant.</span></p>
+          </figure>
+        </div>
+      </section>
+
+      <section class="stage">
+        <div class="wrap">
+          <h2>Trois étapes, une review</h2>
+          <ol class="steps">
+            <li>
+              <div>
+                <h3>Lis dans le bon ordre</h3>
+                <p>Les fichiers groupés par intention, chacun avec son cas d’usage.</p>
+              </div>
+              <a class="zoom" href="../group.png"><img src="../group.png" width="2400" height="1520" alt="Un groupe avec son cas d’usage et ses diagrammes avant/après" /></a>
+            </li>
+            <li>
+              <div>
+                <h3>Vois ce qui tient</h3>
+                <p>Chaque affirmation vérifiée dans tout le code.</p>
+              </div>
+              <a class="zoom" href="../checks.png"><img src="../checks.png" width="2400" height="1520" loading="lazy" alt="Vérifications : contredite, non prouvée et prouvée" /></a>
+            </li>
+            <li>
+              <div>
+                <h3>Publie en un clic</h3>
+                <p>Tes notes en vrac deviennent des commentaires courts, le détail replié.</p>
+              </div>
+              <a class="zoom" href="../draft.png"><img src="../draft.png" width="2400" height="1520" loading="lazy" alt="Brouillon de la review avec verdict et commentaires" /></a>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="wrap gains-band">
+        <h2>Ce que ça change</h2>
+        <dl class="gains">
+          <div>
+            <dt>Relis plus vite</dt>
+            <dd>L’agent lit d’abord. Tu vas droit à l’essentiel.</dd>
+          </div>
+          <div>
+            <dt>Ne rate rien</dt>
+            <dd>Ce qui paraît fragile remonte en points chauds à régler.</dd>
+          </div>
+          <div>
+            <dt>Garde la main</dt>
+            <dd>Rien ne part sur GitHub avant ton clic.</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="wrap close" id="install">
+        <h2>Installe-le en une ligne</h2>
+        <div class="cmd">
+          <pre>git clone https://github.com/c18t-com/pr-review ~/.claude/skills/pr-review</pre>
+          <button type="button" data-copy>Copier</button>
+        </div>
+        <p class="then">Il faut <code>node</code> 20.11+, <code>git</code> et <a href="https://cli.github.com/"><code>gh</code></a>. Marche avec tout agent via <code>SKILL.md</code>.</p>
+      </section>
+    </main>
+
+    <footer class="wrap">
+      <a href="https://github.com/c18t-com/pr-review">github.com/c18t-com/pr-review</a>
+    </footer>
+
+    <dialog class="lightbox" aria-label="Fermer"></dialog>
+
+    <script>
+      const lightbox = document.querySelector('.lightbox')
+      for (const link of document.querySelectorAll('.zoom'))
+        link.addEventListener('click', (event) => {
+          event.preventDefault()
+          lightbox.replaceChildren(link.querySelector('img').cloneNode())
+          lightbox.showModal()
+        })
+      // Any click closes it: the picture has nothing to interact with
+      lightbox.addEventListener('click', () => lightbox.close())
+      for (const button of document.querySelectorAll('[data-copy]'))
+        button.addEventListener('click', async () => {
+          await navigator.clipboard.writeText(button.previousElementSibling.textContent)
+          button.textContent = 'Copié'
+          setTimeout(() => (button.textContent = 'Copier'), 1600)
+        })
+    </script>
+  </body>
+</html>

@@ -1,0 +1,517 @@
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  font-weight: 500 700;
+  font-display: swap;
+  src: url('fonts/bricolage-grotesque-latin.woff2') format('woff2');
+}
+/* Same colours as the review page (ui/app.css): the landing and the screenshots are one world */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(oklch(0.985 0.003 285), oklch(0.185 0.012 285));
+  --raise: light-dark(oklch(1 0 0), oklch(0.225 0.014 285));
+  --line: light-dark(oklch(0.895 0.009 285), oklch(0.31 0.016 285));
+  --text: light-dark(oklch(0.25 0.02 285), oklch(0.93 0.008 285));
+  --muted: light-dark(oklch(0.46 0.02 285), oklch(0.72 0.015 285));
+  --accent: light-dark(oklch(0.48 0.2 285), oklch(0.78 0.12 285));
+  --accent-bg: light-dark(oklch(0.945 0.035 285), oklch(0.29 0.06 285));
+  --on-accent: light-dark(oklch(1 0 0), oklch(0.17 0.03 285));
+  --add: light-dark(oklch(0.955 0.045 150), oklch(0.265 0.045 150));
+  --add-ink: light-dark(oklch(0.42 0.12 150), oklch(0.8 0.14 150));
+  --del: light-dark(oklch(0.955 0.03 25), oklch(0.27 0.05 25));
+  --del-ink: light-dark(oklch(0.5 0.17 25), oklch(0.78 0.13 25));
+  --tk-key: light-dark(oklch(0.45 0.19 330), oklch(0.78 0.13 330));
+  --tk-fn: light-dark(oklch(0.42 0.1 205), oklch(0.8 0.09 200));
+  /* The stage the screenshots stand on: the accent, deepened, in both themes */
+  --stage: light-dark(oklch(0.34 0.15 285), oklch(0.27 0.1 285));
+  --on-stage: oklch(0.975 0.012 285);
+  --on-stage-muted: oklch(0.86 0.055 285);
+  --stage-line: oklch(1 0 0 / 0.16);
+  --display: 'Bricolage Grotesque', system-ui, sans-serif;
+  --sans: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+* {
+  box-sizing: border-box;
+}
+html {
+  scroll-behavior: smooth;
+  scrollbar-color: var(--muted) transparent;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 400 1.0625rem/1.55 var(--sans);
+  -webkit-text-size-adjust: 100%;
+}
+h1,
+h2,
+h3,
+p,
+ol,
+dl,
+dd,
+pre,
+figure {
+  margin: 0;
+}
+ol {
+  padding: 0;
+  list-style: none;
+}
+h1,
+h2,
+h3,
+dt {
+  font-family: var(--display);
+  font-weight: 700;
+  text-wrap: balance;
+}
+a {
+  color: inherit;
+  text-underline-offset: 0.22em;
+  text-decoration-thickness: 1px;
+}
+a:hover {
+  text-decoration-thickness: 2px;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+::selection {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+code,
+pre {
+  font-family: var(--mono);
+  font-size: 0.9em;
+}
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.wrap {
+  max-width: 78rem;
+  margin-inline: auto;
+  padding-inline: clamp(1.25rem, 5vw, 3.5rem);
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding-block: 1.5rem;
+}
+.mark {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  font: 700 1.1875rem var(--display);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+.mark svg {
+  width: 1.625rem;
+  height: 1.625rem;
+}
+.top nav {
+  display: flex;
+  gap: 0.625rem;
+}
+/* Links that navigate, drawn as buttons */
+.top a {
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: var(--raise);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: border-color 0.2s, color 0.2s;
+}
+.top a:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Hero: the headline runs the full width, the proof sheet answers it */
+.hero {
+  padding-block: clamp(2rem, 6vw, 4.5rem) clamp(4rem, 9vw, 7rem);
+}
+h1 {
+  max-width: 17ch;
+  font-size: clamp(3rem, 10.5vw, 6rem);
+  line-height: 0.94;
+  letter-spacing: -0.035em;
+}
+.pitch {
+  display: grid;
+  gap: 3rem;
+  margin-top: clamp(2rem, 5vw, 3.5rem);
+}
+/* Lets the command and the diff scroll inside their column instead of widening the page */
+.pitch > * {
+  min-width: 0;
+}
+.lede {
+  max-width: 36ch;
+  font-size: clamp(1.1875rem, 2vw, 1.375rem);
+  line-height: 1.42;
+  text-wrap: pretty;
+}
+.cmd {
+  display: flex;
+  margin-top: 2rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--raise);
+  overflow: hidden;
+}
+.cmd pre {
+  flex: 1;
+  min-width: 0;
+  padding: 0.9375rem 1.125rem;
+  font-size: 0.8125rem;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cmd button {
+  flex: none;
+  min-width: 5.5rem;
+  padding-inline: 1.125rem;
+  border: 0;
+  background: var(--accent);
+  color: var(--on-accent);
+  font: 700 1rem var(--display);
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+.cmd button:hover {
+  background: color-mix(in oklch, var(--accent), var(--text) 18%);
+}
+.cmd button:active {
+  translate: 0 1px;
+}
+.cmd button:focus-visible {
+  outline-offset: -5px;
+  outline-color: var(--on-accent);
+}
+.then {
+  margin-top: 1rem;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+.then code {
+  color: var(--text);
+}
+
+/* The proof sheet: a line of the diff, and what the change claims about it */
+.sheet {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--raise);
+  box-shadow:
+    0 1px 2px oklch(0 0 0 / 0.06),
+    0 2.5rem 4rem -2.5rem light-dark(oklch(0 0 0 / 0.3), oklch(0 0 0 / 0.7));
+  font-size: 0.9375rem;
+  overflow: hidden;
+}
+.sheet figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1.25rem;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.sheet figcaption code {
+  color: var(--text);
+  font-size: 0.8125rem;
+}
+.diff {
+  padding-block: 0.625rem;
+  border-bottom: 1px solid var(--line);
+  font: 0.8125rem/1.9 var(--mono);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.diff div {
+  display: grid;
+  grid-template-columns: 3rem 1.25rem 1fr;
+  min-width: max-content;
+  padding-right: 1.25rem;
+  white-space: pre;
+}
+.diff i {
+  color: var(--muted);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  padding-right: 0.75rem;
+}
+.diff .del {
+  background: var(--del);
+}
+.diff .add {
+  background: var(--add);
+}
+.diff .del b {
+  color: var(--del-ink);
+}
+.diff .add b {
+  color: var(--add-ink);
+}
+.diff .k {
+  color: var(--tk-key);
+}
+.diff .f {
+  color: var(--tk-fn);
+}
+.claim {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.75rem;
+  align-items: baseline;
+  padding: 0.9375rem 1.25rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.claim + .claim {
+  border-top: 1px solid var(--line);
+}
+.pill {
+  padding: 0.125rem 0.6875rem;
+  border-radius: 99px;
+  background: var(--accent-bg);
+  color: var(--accent);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pill.proven {
+  background: var(--add);
+  color: var(--add-ink);
+}
+.pill.contradicted {
+  background: var(--del);
+  color: var(--del-ink);
+}
+/* One authored moment: the diff lands, then each verdict is stamped in turn */
+@media (prefers-reduced-motion: no-preference) {
+  .diff .del,
+  .diff .add {
+    animation: tint 0.6s 0.3s var(--ease) backwards;
+  }
+  .diff .add {
+    animation-delay: 0.45s;
+  }
+  .claim {
+    animation: rise 0.8s var(--ease) backwards;
+    animation-delay: calc(0.7s + var(--i) * 0.28s);
+  }
+  .claim .pill {
+    animation: stamp 0.55s var(--ease) backwards;
+    animation-delay: calc(0.95s + var(--i) * 0.28s);
+  }
+  @keyframes tint {
+    from {
+      background: transparent;
+    }
+  }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      translate: 0 0.625rem;
+    }
+  }
+  @keyframes stamp {
+    from {
+      opacity: 0;
+      scale: 1.35;
+      filter: blur(4px);
+    }
+  }
+}
+
+/* Stage: the review, step by step, on the deepened accent */
+.stage {
+  padding-block: clamp(4rem, 9vw, 7.5rem);
+  background: var(--stage);
+  color: var(--on-stage);
+}
+.stage ::selection {
+  background: var(--on-stage);
+  color: var(--stage);
+}
+.stage :focus-visible {
+  outline-color: var(--on-stage);
+}
+h2 {
+  font-size: clamp(2.25rem, 5.6vw, 4rem);
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+.stage .note {
+  margin-top: 1rem;
+  color: var(--on-stage-muted);
+}
+.steps {
+  display: grid;
+  gap: clamp(3.5rem, 8vw, 6.5rem);
+  margin-top: clamp(3rem, 6vw, 5rem);
+  counter-reset: step;
+}
+.steps li {
+  display: grid;
+  gap: 1.75rem;
+  counter-increment: step;
+}
+.steps h3 {
+  font-size: clamp(1.5rem, 2.6vw, 1.875rem);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+.steps h3::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-bottom: 1.125rem;
+  border: 1.5px solid var(--stage-line);
+  border-radius: 50%;
+  font-size: 1rem;
+  letter-spacing: 0;
+}
+.steps p {
+  max-width: 40ch;
+  margin-top: 0.75rem;
+  color: var(--on-stage-muted);
+}
+.steps img {
+  border-radius: 12px;
+  box-shadow:
+    0 0 0 1px var(--stage-line),
+    0 2rem 3.5rem -1.5rem oklch(0.12 0.08 285 / 0.75);
+}
+
+/* Zoom: a screenshot opens at its own size in a full-screen dialog */
+.zoom {
+  display: block;
+  border-radius: 12px;
+  cursor: zoom-in;
+}
+.lightbox {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: clamp(1rem, 4vw, 3rem);
+  border: 0;
+  background: transparent;
+  overflow: auto;
+  cursor: zoom-out;
+}
+.lightbox[open] {
+  display: grid;
+}
+.lightbox::backdrop {
+  background: oklch(0.12 0.03 285 / 0.94);
+}
+/* Its real size (2x screenshots shown at half), scrolling when the window is smaller */
+.lightbox img {
+  width: 1200px;
+  max-width: none;
+  margin: auto;
+  border-radius: 12px;
+}
+
+/* Gains: one card per feature, each marked with the accent check */
+.gains-band {
+  padding-block: clamp(4rem, 9vw, 7.5rem);
+}
+.gains {
+  display: grid;
+  gap: 1rem;
+  margin-top: clamp(2rem, 5vw, 3.5rem);
+}
+/* Three benefits, side by side */
+@media (min-width: 48rem) {
+  .gains {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.gains div {
+  padding: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--raise);
+  transition: border-color 0.2s;
+}
+.gains div:hover {
+  border-color: var(--accent);
+}
+.gains dt {
+  font-size: 1.25rem;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+}
+.gains dt::before {
+  content: '';
+  display: block;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-bottom: 1rem;
+  border-radius: 10px;
+  background: var(--accent-bg)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12.5l4 4 8-9' fill='none' stroke='%236d4fd8' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / 1.25rem no-repeat;
+}
+.gains dd {
+  margin-top: 0.5rem;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+/* Close: the command again, and what it needs */
+.close {
+  padding-block: clamp(4rem, 9vw, 7rem);
+  border-top: 1px solid var(--line);
+}
+.close .cmd {
+  max-width: 52rem;
+  margin-top: 2.25rem;
+}
+footer {
+  padding-block: 2rem 3rem;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+@media (min-width: 64rem) {
+  .pitch {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr);
+    gap: 3.5rem;
+    align-items: start;
+  }
+  .steps li {
+    grid-template-columns: 20rem minmax(0, 1fr);
+    gap: 4rem;
+    align-items: start;
+  }
+  .steps li > div {
+    position: sticky;
+    top: 2.5rem;
+  }
+}

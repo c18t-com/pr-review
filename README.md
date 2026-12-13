@@ -19,8 +19,10 @@
 | **Answers on the line** | Ask a question on a line, a range of lines, a file or a whole group: the agent answers in the page, from the code, and you can follow up. A discussion or a check can become a review remark, written by the agent. |
 | **The threads already there** | Review threads open on GitHub show on their lines, resolved and outdated ones marked. You reply from the page; the reply goes out with your review. |
 | **Findings you can trust** | Run a code review: each finding is checked against the existing code before you see it, with its proof. You keep or dismiss each one; those ruled out stay listed with the reason. A rerun only adds what is new. |
-| **A clean review** | Your notes, even rough, are reworded as [Conventional Comments](https://conventionalcomments.org/), with a suggested verdict. You can guide the draft (language, tone, severity), have it rewritten, edit or leave out any comment, then publish as a single review. |
+| **Hot spots** | What looks fragile, checks not proven and findings kept, is gathered in one list. Settle each one by discussing it, turning it into a remark or setting it aside with a word; you can still publish with some left open. |
+| **A clean review** | Your notes, even rough, are reworded as [Conventional Comments](https://conventionalcomments.org/), with a suggested verdict. Each comment is its subject and one or two sentences, the detail folded under it. You can guide the draft (language, tone, severity), have it rewritten, edit or leave out any comment, then publish as a single review. |
 | **You stay in control** | Nothing is posted or fixed without you. A blocking issue forces "Request changes". |
+| **Reading that shows** | The progress bar has one segment per group. Once published, a recap shows the time read, the files reviewed and your reviews over the last 12 weeks. A mascot follows the session; a click sends it home. |
 | **Pick up where you left off** | Reviewed files, remarks and draft are kept: run the skill again to resume. If the PR moved in the meantime, the agent updates the reading for the files that changed. |
 
 ## How it looks
@@ -76,7 +78,7 @@ From a clone of the PR's repository, whose `origin` points to GitHub:
 
 A PR URL works too. Without a number, it is the PR of the current branch. The page opens on `http://127.0.0.1:<port>/`.
 
-State is kept in `~/.local/state/pr-review/<owner>__<repo>__<number>/`.
+State is kept in `~/.local/state/pr-review/<owner>__<repo>__<number>/`, and the date of each published review in `~/.local/state/pr-review/history.json`, for the recap.
 
 Shortcuts: `j` `k` file, `n` `p` group, `v` viewed, `c` comment, `s` unified or side by side, `e` collapse or expand all, `?` help.
 
@@ -127,4 +129,4 @@ node --test test.mjs
 
 `ui/hljs.min.js` is [highlight.js](https://highlightjs.org/) 11.11.1, under the BSD-3-Clause license.
 
-The landing page is `docs/index.html`, served by GitHub Pages. `docs/fonts/` holds [Bricolage Grotesque](https://github.com/ateliertriay/bricolage), under the SIL Open Font License 1.1.
+The landing page is `docs/index.html` in English and `docs/fr/index.html` in French, sharing `docs/landing.css`, served by GitHub Pages. `docs/fonts/` holds [Bricolage Grotesque](https://github.com/ateliertriay/bricolage), under the SIL Open Font License 1.1.
