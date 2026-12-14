@@ -52,7 +52,7 @@ The page follows the browser language (English and French, English as fallback);
 
 - `node` 20.11 or later, no dependency to install
 - `git`
-- [`gh`](https://cli.github.com/), logged in (`gh auth login`)
+- [`gh`](https://cli.github.com/), logged in (`gh auth login`), for a PR only
 
 ## Installation
 
@@ -80,6 +80,8 @@ From a clone of the PR's repository, whose `origin` points to GitHub:
 ```
 
 A PR URL works too. Without a number, it is the PR of the current branch. The page opens on `http://127.0.0.1:<port>/`.
+
+Without a PR, ask for a branch or your local changes (`/pr-review the feat/x branch`, `/pr-review my uncommitted changes`). The agent runs `server.mjs prepare --branch [name] [--base ref]` (a local branch or one only on `origin`, against its merge base with the default branch) or `prepare --uncommitted` (what is not committed, untracked files included, against `HEAD`). Neither needs `gh`; the review is saved as a Markdown file instead of going to GitHub.
 
 State is kept in `~/.local/state/pr-review/<owner>__<repo>__<number>/`, and the date of each published review in `~/.local/state/pr-review/history.json`, for the recap.
 
