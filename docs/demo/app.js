@@ -276,6 +276,7 @@ const tween = (duration, step, ease = (p) => p) =>
   })
 const easeInOut = (p) => (p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2)
 async function clawBuddy() {
+  if (partying) await partying // the confetti first: the claw comes once the party is over
   const buddy = $('#buddy')
   const me = $('#buddy .me')
   ;[wish, passingEnd, rest, ...blank].forEach(clearTimeout)
@@ -979,18 +980,58 @@ function daunted(files) {
 }
 
 // Published with every file reviewed: confetti and a bow. Returns how long the page should stay for it.
+// The review is sent: it hops to the middle of the window, then throws confetti and dances there.
+// The server stops right after: the claw waits for the party to end (clawBuddy awaits `partying`).
+let partying = null
 function partyBuddy() {
-  if (quiet() || still.matches || !S.data.files.every((file) => viewed(file.path))) return 0
-  const box = $('#buddy').getBoundingClientRect()
-  for (let piece = 0; piece < 28; piece++) {
-    const bit = h(`<i class="confetti" style="left:${box.left + 13}px;top:${box.top + 8}px;background:oklch(0.7 0.19 ${piece * 47})"></i>`)
-    document.body.append(bit)
-    const [reach, turn] = [40 + Math.random() * 90, Math.random() * Math.PI * 2]
-    bit.animate([{}, { translate: `${Math.cos(turn) * reach}px ${Math.sin(turn) * reach - 60}px`, rotate: '200deg', offset: 0.4 }, { translate: `${Math.cos(turn) * reach * 1.3}px ${Math.sin(turn) * reach + 90}px`, rotate: '540deg', opacity: 0 }], { duration: 1500, easing: 'ease-out' }).finished.then(() => bit.remove())
-  }
-  showFace('joy', 1800)
-  actBuddy([{ rotate: '0deg' }, { rotate: '0deg', offset: 0.35 }, { rotate: '28deg' }, { rotate: '0deg' }, { rotate: '28deg' }, { rotate: '0deg' }], 1700)
-  return 1700
+  if (quiet() || still.matches || !S.data.files.every((file) => viewed(file.path))) return
+  partying = (async () => {
+    const buddy = $('#buddy')
+    const me = $('#buddy .me')
+    // its own faces and moves: the server may already be gone, and quiet() with it
+    const face = (name) => ((passing = name), clearTimeout(passingEnd), setFace())
+    clearTimeout(wish)
+    perch = null
+    roam = [innerWidth / 2 - 13, innerHeight / 2 - 13]
+    face('wow')
+    // one big leap, not its little hops
+    const from = buddyNow()
+    buddy.getAnimations().forEach((anim) => anim.cancel())
+    buddy.style.top = ''
+    const [toX, toY] = roam
+    const at = (part, lift = 0) => `${from.left + (toX - from.left) * part}px ${from.top + (toY - from.top) * part - lift}px`
+    const height = 60 + Math.hypot(toX - from.left, toY - from.top) / 6
+    buddy.style.translate = `${Math.round(toX)}px ${Math.round(toY)}px`
+    const spin = `${Math.sign(toX - from.left) * 360}deg`
+    await buddy
+      .animate(
+        [
+          { translate: at(0), scale: '1 1', rotate: '0deg' },
+          { translate: at(0), scale: '1.25 0.7', rotate: '0deg', offset: 0.12 },
+          // a real arc: points of the parabola, the spin spread over the flight
+          ...Array.from({ length: 9 }, (_, step) => {
+            const part = (step + 1) / 10
+            return { translate: at(part, height * 4 * part * (1 - part)), scale: '0.88 1.15', rotate: `${parseFloat(spin) * part}deg`, offset: 0.12 + 0.73 * part }
+          }),
+          { translate: at(1), scale: '1.3 0.7', rotate: spin, offset: 0.85, easing: 'ease-out' },
+          { translate: at(1), scale: '1 1', rotate: spin },
+        ],
+        { duration: 900 },
+      )
+      .finished.catch(() => {})
+    const box = buddy.getBoundingClientRect()
+    for (let piece = 0; piece < 28; piece++) {
+      const bit = h(`<i class="confetti" style="left:${box.left + 13}px;top:${box.top + 8}px;background:oklch(0.7 0.19 ${piece * 47})"></i>`)
+      document.body.append(bit)
+      const [reach, turn] = [40 + Math.random() * 90, Math.random() * Math.PI * 2]
+      bit.animate([{}, { translate: `${Math.cos(turn) * reach}px ${Math.sin(turn) * reach - 60}px`, rotate: '200deg', offset: 0.4 }, { translate: `${Math.cos(turn) * reach * 1.3}px ${Math.sin(turn) * reach + 90}px`, rotate: '540deg', opacity: 0 }], { duration: 1500, easing: 'ease-out' }).finished.then(() => bit.remove())
+    }
+    face('joy')
+    await me.animate([{ rotate: '0deg' }, { rotate: '0deg', offset: 0.35 }, { rotate: '28deg' }, { rotate: '0deg' }, { rotate: '28deg' }, { rotate: '0deg' }], { duration: 1700, easing: 'ease-in-out' }).finished.catch(() => {})
+    passing = null
+    setFace()
+    partying = null
+  })()
 }
 
 // ---------- Group and files ----------
@@ -1960,6 +2001,7 @@ const acts = {
     setTimeout(() => el.isConnected && (delete el.dataset.armed, (el.textContent = t('draft.regen'))), 5000)
   },
   publish: (el) => publish(el),
+  fix: (el) => publish(el, true),
 }
 
 main.addEventListener('click', (event) => {
@@ -2145,17 +2187,18 @@ function showDraft(publishedUrl, recap) {
   const left = S.data.files.filter((file) => !viewed(file.path)).length
   const back = `<div class="bar-top"><button class="btn" type="button" data-act="back">${I.left} ${t('draft.back')}</button></div>`
   scrollTo(0, 0)
-  if (publishedUrl) {
+  if (publishedUrl || recap?.fix) {
     const stat = (count, label) => `<div><b>${count}</b><span>${label}</span></div>`
     const badges = recap ? [recap.hot && t('recap.badge.hot'), recap.files === S.data.files.length && t('recap.badge.files')].filter(Boolean) : []
-    return (main.innerHTML = `<section class="draft">${back}<h2>${t('draft.published')}</h2>
-      <div class="done-panel"><p>${t('draft.live')} ${S.data.pr.local ? `<code>${esc(publishedUrl)}</code>` : `<a href="${esc(publishedUrl)}" target="_blank" rel="noreferrer">${esc(publishedUrl)}</a>`}</p>
+    const where = S.data.pr.local ? `<code>${esc(publishedUrl)}</code>` : `<a href="${esc(publishedUrl)}" target="_blank" rel="noreferrer">${esc(publishedUrl)}</a>`
+    return (main.innerHTML = `<section class="draft">${back}<h2>${t(recap?.fix ? 'draft.fixed' : 'draft.published')}</h2>
+      <div class="done-panel"><p>${recap?.fix ? `${t('draft.fixedLive')}${publishedUrl ? ` ${t('draft.live')} ${where}` : ''}` : `${t('draft.live')} ${where}`}</p>
       ${
         recap
           ? `<div class="recap"><div class="stats">${stat(recap.minutes, t('recap.minutes'))}${stat(recap.questions, t('recap.questions'))}${stat(`${recap.files}/${S.data.files.length}`, t('recap.files'))}</div>
         <p class="hint">${t('recap.weeks')}</p><div class="weeks">${recap.weeks.map((count, week) => `<i class="${count > 1 ? 'more' : count ? 'some' : ''} ${week === recap.weeks.length - 1 ? 'now' : ''}" title="${plural('recap.week', count)}"></i>`).join('')}</div>
         ${badges.length ? `<p class="badges">${badges.map((text) => `<span class="pill proven">${I.check} ${text}</span>`).join('')}</p>` : ''}
-        ${S.data.pr.local ? '' : `<a class="btn primary" href="${esc(publishedUrl)}" target="_blank" rel="noreferrer">${t('recap.open')} ${I.right}</a>`}</div>`
+        ${S.data.pr.local || recap.fix ? '' : `<a class="btn primary" href="${esc(publishedUrl)}" target="_blank" rel="noreferrer">${t('recap.open')} ${I.right}</a>`}</div>`
           : ''
       }</div></section>`)
   }
@@ -2185,7 +2228,7 @@ function showDraft(publishedUrl, recap) {
       )
       .join('')}
     <p class="sending" role="status"></p>
-    <div class="row"><p class="err" role="alert"></p><span class="hint saved" role="status"></span><button class="btn primary" type="button" data-act="publish">${t('draft.publish')}</button></div>
+    <div class="row"><p class="err" role="alert"></p><span class="hint saved" role="status"></span><button class="btn" type="button" data-act="fix">${t('draft.fix')}</button><button class="btn primary" type="button" data-act="publish">${t('draft.publish')}</button></div>
     ${(() => {
       const spots = hotSpots()
       const open = spots.filter((spot) => !spot.done).length
@@ -2231,28 +2274,30 @@ function saveDraft() {
   return api('/api/draft', draft)
 }
 
-async function publish(button) {
+// fix: the comments go to the session, which applies them to the code, instead of GitHub
+async function publish(button, fix = false) {
   const error = $('.err', main)
   error.textContent = ''
-  button.disabled = true
-  button.textContent = t('draft.publishing')
+  const both = $$('[data-act="publish"], [data-act="fix"]', main)
+  both.forEach((el) => (el.disabled = true))
+  button.textContent = t(fix ? 'draft.fixing' : 'draft.publishing')
   try {
     await saveDraft()
     const spots = hotSpots()
     const recap = { minutes: Math.round(readSeconds() / 60), questions: S.data.state.items.filter((item) => item.kind === 'question').length, files: S.data.files.filter((file) => viewed(file.path)).length, hot: spots.length > 0 && spots.every((spot) => spot.done) }
-    const { url, weeks } = await api('/api/publish', { minutes: recap.minutes })
+    const { url, weeks } = await api(fix ? '/api/fix' : '/api/publish', { minutes: recap.minutes })
     const sent = new Set(S.data.state.draft.items.map((item) => item.id))
     S.data.state.items.forEach((item) => sent.has(item.id) && (item.published = true))
     for (const id of sent) if (id in S.data.state.findings) S.data.state.findings[id] = 'published'
     S.data.state.draft = { status: 'none' }
     renderFab()
     // The review is sent and the server stops: the page stays on the recap, with the link to the published review
-    showDraft(url, { ...recap, weeks: weeks ?? [] })
+    showDraft(url, { ...recap, weeks: weeks ?? [], fix })
     partyBuddy()
   } catch (err) {
-    error.textContent = t('draft.refused', { error: err.message })
-    button.disabled = false
-    button.textContent = t('draft.publish')
+    error.textContent = t(fix ? 'draft.fixRefused' : 'draft.refused', { error: err.message })
+    both.forEach((el) => (el.disabled = false))
+    button.textContent = t(fix ? 'draft.fix' : 'draft.publish')
   }
 }
 
