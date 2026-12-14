@@ -9,7 +9,7 @@ description: Interactive review of a GitHub PR in a local page. Files are presen
 
 The server does everything that can be computed: diff, generated files, line numbers, validation, publication. You write what requires understanding the code: the reading plan, the answers, the verification of findings, the rewording. The server **refuses** whatever is incomplete and says what to fix: follow its messages to the letter, they take precedence over your intuition.
 
-This is a review: you do not fix the code and you post nothing to GitHub, the page publishes when the user clicks.
+This is a review: you do not fix the code and you post nothing to GitHub, the page publishes when the user clicks. The one exception is the `fix` event: the user sends the comments to you to apply.
 
 `SRV` stands for `node <this skill's folder>/server.mjs`. It needs `node` 20.11 or later, `git`, and `gh` logged in. Commands run from a clone of the PR's repository, whose `origin` points to GitHub.
 
@@ -139,7 +139,11 @@ Each `body` follows Conventional Comments, and the server checks it: `label: sub
 
 `verdict` is the one you suggest, `verdictReason` says why in one sentence; the page preselects it and the user can change it. `REQUEST_CHANGES` as soon as one comment is an `issue (blocking)` (the server refuses any other verdict in that case), `APPROVE` if there is no defect to rework (only `praise`, `note`, `nitpick`, `thought`), `COMMENT` otherwise. The user's `instructions` take precedence if they state the verdict wanted.
 
-The user rereads, corrects, keeps or changes the verdict and publishes from the page.
+The user rereads, corrects, keeps or changes the verdict and publishes from the page, or sends the comments to you to fix (next section).
+
+### `fix`
+
+The user ended the review by sending you its comments to apply, instead of publishing them: nothing went to GitHub (a local review is also saved, its path in `file`). `items` holds each kept comment with its `anchor` (path, line, side: `RIGHT` is the reviewed version) and `body`; `body` and `verdict` are the overall ones. Apply them yourself, now, in this session: this is the moment you change the code. For a PR, the comments are about `headSha`: check the working copy is on it before touching anything, and tell the user if it is not. A question or a praise that asks for nothing gets an answer in your reply, not a change. Do not commit or push unless the user asks. Then tell the user, comment by comment, what you changed. The server stops on its own: run neither `wait` nor `stop` again.
 
 ### `published`, `quit` and `server-stopped`
 

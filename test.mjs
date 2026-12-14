@@ -441,3 +441,61 @@ test('a local review goes from the plan to a Markdown file, with no PR and no Gi
     clean()
   }
 })
+
+test('the review can end by sending its comments to the session to fix, which gets them even if it was not listening', async () => {
+  const { write, srv, ghCalls, repo, root, env, server, spawn, clean } = await localRepo()
+  const path = await import('node:path')
+  const http = await import('node:http')
+  try {
+    write('a.txt', 'one\ntwo\n')
+    const { dir } = JSON.parse(srv('prepare', '--uncommitted'))
+    fs.writeFileSync(path.join(dir, 'plan.json'), JSON.stringify({ summary: 's', groups: [{ ...GROUP, files: ['a.txt'] }] }))
+    srv('check', dir)
+    srv('start', dir, '--no-open')
+    const { port, url } = JSON.parse(fs.readFileSync(path.join(dir, 'server.json'), 'utf8'))
+    const ask = (route, body) =>
+      new Promise((resolve, reject) => {
+        const req = http.request({ host: '127.0.0.1', port, path: route, method: body ? 'POST' : 'GET', headers: { 'x-page-key': url.split('#')[1], 'content-type': 'application/json' } }, (res) => {
+          let text = ''
+          res.on('data', (chunk) => (text += chunk)).on('end', () => (res.statusCode === 200 ? resolve(JSON.parse(text || '{}')) : reject(new Error(`${res.statusCode} ${text}`))))
+        })
+        req.on('error', reject).end(body && JSON.stringify(body))
+      })
+    const wait = () =>
+      new Promise((resolve) => {
+        let out = ''
+        const child = spawn(process.execPath, [server, 'wait', dir], { cwd: repo, env })
+        child.stdout.on('data', (chunk) => (out += chunk))
+        child.on('close', () => resolve(out))
+      })
+    try {
+      await assert.rejects(ask('/api/fix', {}), /No draft ready/)
+      await ask('/api/items', { id: 'r1', kind: 'remark', anchor: { type: 'line', path: 'a.txt', line: 2, side: 'RIGHT' }, text: 'rename', excerpt: 'two' })
+      await ask('/api/items', { id: 'r2', kind: 'remark', anchor: { type: 'general' }, text: 'dropped', excerpt: '' })
+      await ask('/api/finish', {})
+      await wait()
+      srv('draft', dir, { input: JSON.stringify({ body: 'Two things.', verdict: 'REQUEST_CHANGES', verdictReason: 'a rename', items: [{ id: 'r1', body: 'issue (blocking): rename two.' }, { id: 'r2', body: 'nitpick: dropped.' }] }) })
+      const review = await ask('/api/review')
+      await ask('/api/draft', { verdict: 'REQUEST_CHANGES', body: 'Two things.', items: review.state.draft.items.map((item) => ({ id: item.id, body: item.body, drop: item.id === 'r2' })) })
+      // no session listening when the user sends: the server waits for it instead of stopping
+      const sent = await ask('/api/fix', { minutes: 1 })
+      assert.equal(sent.url, path.join(dir, 'review.md'))
+      await new Promise((done) => setTimeout(done, 2000))
+      assert.ok(fs.existsSync(path.join(dir, 'server.json')), 'still up: the session has not read the comments yet')
+      const out = await wait()
+      const [event] = JSON.parse(out.split('\n')[0])
+      assert.deepEqual([event.type, event.verdict, event.body, event.local, event.items], ['fix', 'REQUEST_CHANGES', 'Two things.', true, [{ anchor: { type: 'line', path: 'a.txt', line: 2, side: 'RIGHT' }, body: 'issue (blocking): rename two.' }]])
+      assert.match(out, /# fix: .*apply its 1 comment\(s\) to the code now.*The working copy is the reviewed version.*stop listening/)
+      assert.doesNotMatch(out, /run it again/)
+      for (let tries = 0; tries < 40 && fs.existsSync(path.join(dir, 'server.json')); tries++) await new Promise((done) => setTimeout(done, 100))
+      assert.equal(fs.existsSync(path.join(dir, 'server.json')), false, 'stops once the session has them')
+      assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8')).items.map((item) => [item.id, !!item.published]), [['r1', true], ['r2', true]])
+    } finally {
+      srv('stop', dir)
+    }
+    assert.equal(ghCalls(), '')
+    assert.ok(root)
+  } finally {
+    clean()
+  }
+})
