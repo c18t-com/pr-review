@@ -412,7 +412,9 @@ test('a local review goes from the plan to a Markdown file, with no PR and no Gi
       const asked = await wait()
       assert.match(asked, new RegExp(`git diff ${mergeBase} ${headSha}`))
       assert.doesNotMatch(asked, /PR null/)
-      srv('findings', dir, { input: '{"findings":[]}' })
+      // a line takes several findings, only the same text twice is a duplicate
+      const found = (text) => ({ path: 'a.txt', line: 2, body: text, proof: 'p', verdict: 'justified' })
+      assert.deepEqual(JSON.parse(srv('findings', dir, { input: JSON.stringify({ findings: [found('one'), found('other'), found('one')] }) })), { added: 2, duplicates: 1, justified: 2, unjustified: 0 })
       // a remark on a line, then the draft
       await ask('/api/items', { id: 'r1', kind: 'remark', anchor: { type: 'line', path: 'a.txt', line: 2, side: 'RIGHT' }, text: 'why two?', excerpt: 'two' })
       await ask('/api/finish', {})

@@ -120,7 +120,7 @@ The user asked to turn a discussion into a review remark. `history` holds every 
 }
 ```
 
-`body` states the defect and its concrete consequence. `proof` states what you read to decide, with files and lines: it is what lets the user believe you. `match` follows the rule for explanations; a finding about a file outside the PR is attached to the PR line that causes it. A rerun replaces nothing: the event then carries `known`, the findings already in the page. Send only those that say something else; the server itself discards a finding placed on a line that already has one, and its answer counts `added` and `duplicates`. A review with no new finding is sent with an empty array. If the server answers "Refused", fix the lines it quotes and resend everything.
+`body` states the defect and its concrete consequence. `proof` states what you read to decide, with files and lines: it is what lets the user believe you. `match` follows the rule for explanations; a finding about a file outside the PR is attached to the PR line that causes it. A rerun replaces nothing: the event then carries `known`, the findings already in the page. Send only those that say something else; a line can carry several findings, and the server itself only discards one that repeats, on the same line, the text of a finding already there; its answer counts `added` and `duplicates`. A review with no new finding is sent with an empty array. If the server answers "Refused", fix the lines it quotes and resend everything.
 
 ### `finish`: The draft
 

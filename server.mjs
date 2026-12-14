@@ -805,8 +805,9 @@ function serve(dir, { open = true } = {}) {
       })
       if (!Array.isArray(body.findings)) problems.push('findings must be an array, empty if the review finds nothing')
       if (problems.length) throw refuse(problems)
-      // Same file, same line: it is the finding already known, keep the old one and the decision made on it
-      const spot = (item) => `${item.path}:${item.side}:${item.line ?? item.body}`
+      // Same place, same text: it is the finding already known, keep the old one and the decision made on it.
+      // A line holds as many findings as there are things to say about it
+      const spot = (item) => `${item.path}:${item.side}:${item.line}:${item.body}`
       const merged = [...(state.review.findings ?? [])]
       const spots = new Set(merged.map(spot))
       const added = findings.filter((item) => !spots.has(spot(item)) && spots.add(spot(item)))
