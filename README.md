@@ -25,7 +25,7 @@
 | **A clean review** | Your notes, even rough, are reworded as [Conventional Comments](https://conventionalcomments.org/), with a suggested verdict. Each comment is its subject and one or two sentences, the detail folded under it. You can guide the draft (language, tone, severity), have it rewritten, edit or leave out any comment, then publish as a single review. |
 | **You stay in control** | Nothing is posted or fixed without you. A blocking issue forces "Request changes". |
 | **Others on the PR** | Reviews, comments and threads posted by other people or bots show in the page, checked every minute, and anything new opens in a window that stays until you say you have seen it. In the draft, a comment that repeats one of them is flagged with its author: you decide whether to post it. |
-| **Reading that shows** | The progress bar has one segment per group. Once published, a recap shows the time read, the files reviewed and your reviews over the last 12 weeks. A mascot shows the state of the session; a click lets it roam the page. |
+| **Reading that shows** | The progress bar has one segment per group. Once published, a recap shows the time read, the files reviewed and your reviews over the last 12 weeks. A mascot shows the state of the session and roams the page; a click sends it home. |
 | **Pick up where you left off** | Reviewed files, remarks and draft are kept: run the skill again to resume. If the PR moved in the meantime, the agent updates the reading for the files that changed. |
 
 ## How it looks

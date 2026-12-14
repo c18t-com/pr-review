@@ -255,7 +255,7 @@ const PERCHES = 'textarea, .card, .check, .dg, .file, .rows > li, #groups button
 const still = matchMedia('(prefers-reduced-motion: reduce)')
 let perch = null
 let wish = 0
-let off = localStorage.prrBuddy !== 'on' // home unless a click on its place let it roam: there it only shows the session
+let off = localStorage.prrBuddy === 'off' // roams unless a click on its place sent it home: there it only shows the session
 
 let glum = false // sent home: it drags its feet
 // Sent home, or the page no longer reaches the server: it reacts to nothing
