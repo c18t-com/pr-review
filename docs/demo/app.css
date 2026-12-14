@@ -299,7 +299,8 @@ svg {
 #buddy-home:hover path {
   stroke: var(--accent);
 }
-#buddy[data-off] .me {
+#buddy[data-off] .me,
+#buddy[data-status='down'] .me {
   animation: none;
 }
 #buddy {
@@ -483,6 +484,46 @@ svg {
   padding: 4px;
 }
 /* what carries it after a big scroll */
+/* the claw that takes it home when the page loses the server */
+.claw {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 21;
+  width: 2.5rem;
+  height: 2.5rem;
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.claw .cable {
+  stroke-width: 1.5;
+}
+.claw .hub {
+  fill: var(--muted);
+}
+.claw .jaw {
+  transform-box: view-box;
+  transition: rotate 0.15s ease-in;
+}
+.claw .jaw-l {
+  transform-origin: 15px 12px;
+  rotate: 20deg;
+}
+.claw .jaw-r {
+  transform-origin: 25px 12px;
+  rotate: -20deg;
+}
+.claw.shut .jaw-l {
+  rotate: -12deg;
+}
+.claw.shut .jaw-r {
+  rotate: 12deg;
+}
 #buddy .ride {
   display: none;
 }
@@ -1306,10 +1347,12 @@ details.card:not([open]) > summary {
   font-size: 0.8125rem;
   font-weight: 600;
 }
-.ba .was dt {
+.ba .was dt,
+.dg figcaption .was {
   color: var(--del-ink);
 }
-.ba .now dt {
+.ba .now dt,
+.dg figcaption .now {
   color: var(--add-ink);
 }
 .ba dd {
