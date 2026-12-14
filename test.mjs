@@ -235,3 +235,14 @@ test('the server refuses what does not carry its key or its token, and survives 
     child.kill()
   }
 })
+
+test('the guard refuses a commit on main and a push to main, and nothing else', async () => {
+  const { refused } = await import('./.claude/hooks/guard-main.mjs')
+  // a branch behind main is not pushed, except to delete a remote branch
+  for (const command of ['git push', 'git push -u origin fix/a', 'git push --force-with-lease']) assert.match(refused(command, 'fix/a', true), /behind main/, command)
+  for (const command of ['git push origin --delete old', 'git push origin :old', 'git commit -m x', 'git status']) assert.equal(refused(command, 'fix/a', true), undefined, command)
+  for (const [command, branch] of [['git commit -m x', 'main'], ['git add -A && git commit -qm x', 'main'], ['git -C . commit', 'main'], ['git push', 'main'], ['git push origin main', 'fix/a'], ['git push -f origin HEAD:main', 'fix/a'], ['git push origin +fix/a:refs/heads/main', 'fix/a'], ['git push origin HEAD', 'main']])
+    assert.ok(refused(command, branch), `${command} on ${branch}`)
+  for (const [command, branch] of [['git commit -m x', 'fix/a'], ['git push', 'fix/a'], ['git push -u origin fix/a', 'main'], ['git status', 'main'], ['git log main', 'main'], ['echo commit && git pull origin main', 'main'], ['git push origin fix/main-menu', 'fix/a']])
+    assert.equal(refused(command, branch), undefined, `${command} on ${branch}`)
+})

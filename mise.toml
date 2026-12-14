@@ -1,0 +1,4 @@
+# Versions the project is developed and tested with. The skill itself runs on any node 20.11 or later.
+[tools]
+node = "24.22.2"
+gh = "2.106.1"

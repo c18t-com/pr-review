@@ -130,6 +130,8 @@ The server refuses whatever is incomplete and says what to fix, so the result do
 node --test test.mjs
 ```
 
+`mise.toml` pins the versions of `node` and `gh` used for development: with [mise](https://mise.jdx.dev/), `mise install` gets them.
+
 `ui/hljs.min.js` is [highlight.js](https://highlightjs.org/) 11.11.1, under the BSD-3-Clause license.
 
 The landing page is `docs/index.html` in English and `docs/fr/index.html` in French, sharing `docs/landing.css`, served by GitHub Pages. It embeds `docs/demo/`: a copy of `ui/` on a made-up PR (`data.json`, and `data.fr.json` for French), with the server and the agent played in the browser by `demo.js`. Run `node demo.mjs` after a change in `ui/` to refresh the copy; the tests fail when it is behind. `docs/fonts/` holds [Bricolage Grotesque](https://github.com/ateliertriay/bricolage), under the SIL Open Font License 1.1.
