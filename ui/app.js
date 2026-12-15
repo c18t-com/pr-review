@@ -1258,16 +1258,18 @@ function showHome() {
   const good = review.findings.filter((item) => item.verdict === 'justified')
   const bad = review.findings.filter((item) => item.verdict !== 'justified')
   // One row per setting: label on the left, choice on the right, hint below
-  const pick = (name, legend, options, hint = '', fallback = Object.keys(options)[0]) => {
+  // `many` lets several be ticked: the commands, which then run together
+  const pick = (name, legend, options, hint = '', fallback = Object.keys(options)[0], many = false) => {
     const stored = localStorage.getItem(`prr:${name}`)
-    const chosen = [stored, review[name]].find((value) => value in options) ?? fallback
-    return `<div class="opt"><span class="lbl" id="lbl-${name}">${legend}</span><div><div class="seg" role="radiogroup" aria-labelledby="lbl-${name}">${Object.entries(options)
-      .map(([value, text]) => `<label><input type="radio" name="${name}" value="${esc(value)}" ${chosen === value ? 'checked' : ''} /><span>${esc(text)}</span></label>`)
+    const known = [stored, review[name]].map((value) => (many ? String(value ?? '').split(', ') : [value]).filter((one) => one in options))
+    const chosen = known.find((list) => list.length) ?? [fallback]
+    return `<div class="opt"><span class="lbl" id="lbl-${name}">${legend}</span><div><div class="seg" role="${many ? 'group' : 'radiogroup'}" aria-labelledby="lbl-${name}">${Object.entries(options)
+      .map(([value, text]) => `<label><input type="${many ? 'checkbox' : 'radio'}" name="${name}" value="${esc(value)}" ${chosen.includes(value) ? 'checked' : ''} /><span>${esc(text)}</span></label>`)
       .join('')}</div>${hint ? `<p class="hint">${hint}</p>` : ''}</div></div>`
   }
   const launch = (label) => `<form class="launch">
     ${review.error ? `<p class="prose err" role="alert">${t('launch.error', { error: esc(review.error) })}</p>` : ''}
-    ${pick('command', t('launch.command'), Object.fromEntries(options.commands.map((item) => [item.id, item.id])), options.commands.filter((item) => item.hint).map((item) => `<code>${esc(item.id)}</code>: ${esc(item.hint)}`).join(' · '))}
+    ${pick('command', t('launch.command'), Object.fromEntries(options.commands.map((item) => [item.id, item.id])), options.commands.filter((item) => item.hint).map((item) => `<code>${esc(item.id)}</code>: ${esc(item.hint)}`).join(' · '), undefined, true)}
     ${pick('model', t('launch.model'), Object.fromEntries(options.models.map((name) => [name, name])))}
     ${pick('effort', t('launch.effort'), Object.fromEntries(options.efforts.map((level) => [level, level])), t('launch.effortHint'))}
     ${/* no default: where the review runs is the user's call, not the page's nor the session's */ pick('runner', t('launch.runner'), { subagent: t('launch.subagent'), session: t('launch.session') }, t('launch.runnerHint'), '')}
@@ -1899,9 +1901,9 @@ const acts = {
   },
   'code-review': async (el) => {
     const form = el.closest('form')
-    const choice = { command: form.elements.command.value, model: form.elements.model.value, effort: form.elements.effort.value, runner: form.elements.runner.value }
-    if (!choice.command || !choice.model || !choice.effort || !choice.runner) return toast(t('launch.missing'))
-    localStorage.setItem('prr:command', choice.command)
+    const choice = { commands: $$('[name="command"]:checked', form).map((box) => box.value), model: form.elements.model.value, effort: form.elements.effort.value, runner: form.elements.runner.value }
+    if (!choice.commands.length || !choice.model || !choice.effort || !choice.runner) return toast(t('launch.missing'))
+    localStorage.setItem('prr:command', choice.commands.join(', '))
     localStorage.setItem('prr:model', choice.model)
     localStorage.setItem('prr:effort', choice.effort)
     localStorage.setItem('prr:runner', choice.runner)

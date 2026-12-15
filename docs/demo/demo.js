@@ -90,7 +90,7 @@
     },
     'POST /api/code-review': (query, body, data) => {
       tell('review', data.review.review, 2500)
-      return { ...data.review.review, ...body, status: 'pending', findings: [] }
+      return { ...data.review.review, ...body, command: body.commands.join(', '), status: 'pending', findings: [] }
     },
     'POST /api/config': (query, body, data) => data.review.reviewOptions,
     'POST /api/finish': (query, body, data) => {
