@@ -532,6 +532,15 @@ function serve(dir, { open = true } = {}) {
     ...justified().filter((item) => state.findings[item.id] === 'keep').map((item) => ({ id: item.id, source: 'finding', anchor: { type: 'line', path: item.path, line: item.line, startLine: item.startLine, side: item.side }, text: item.body, excerpt: item.match ?? '' })),
   ]
 
+  // What the chat can act on, with its current state: the session names files and findings from this list
+  const actable = () => justified().filter((item) => state.findings[item.id] !== 'published')
+  const page = () => ({
+    files: plan.groups.flatMap((group) => group.files.map((file) => ({ path: file.path, group: group.title, viewed: file.path in state.viewed }))),
+    findings: actable().map((item) => ({ id: item.id, path: item.path, line: item.line, body: item.body, decision: state.findings[item.id] ?? null })),
+  })
+  const askSession = (item, text, history) =>
+    emit({ type: 'question', id: item.id, anchor: item.anchor, text, excerpt: item.excerpt, ...(history && { history }), ...(item.anchor?.type === 'chat' && { page: page() }) })
+
   // What others already said on the PR, for the draft to spot repeats: open threads, reviews and comments
   const posted = () =>
     [...meta.threads.filter((thread) => !thread.isResolved).flatMap((thread) => thread.comments.nodes.map((comment) => ({ ...comment, path: thread.path, line: thread.line }))), ...(meta.reviews ?? []), ...(meta.comments ?? [])]
@@ -662,7 +671,7 @@ function serve(dir, { open = true } = {}) {
         if (item.answer == null || turns.some((turn) => turn.a == null)) throw Object.assign(new Error('Claude has not answered the previous question yet.'), { code: 409 })
         const history = [{ question: item.text, answer: item.answer }, ...turns.map((turn) => ({ question: turn.q, answer: turn.a }))]
         turns.push({ q: text })
-        emit({ type: 'question', id: item.id, anchor: item.anchor, text, excerpt: item.excerpt, history })
+        askSession(item, text, history)
       } else if (index >= 0 && body.toRemark) {
         // The session turns the whole discussion into one remark, not just its last answer
         const item = state.items[index]
@@ -681,7 +690,7 @@ function serve(dir, { open = true } = {}) {
           hash: hashes.get(body.anchor?.path),
         }
         state.items.push(item)
-        if (item.kind === 'question') emit({ type: 'question', id: item.id, anchor: item.anchor, text: item.text, excerpt: item.excerpt })
+        if (item.kind === 'question') askSession(item, item.text)
       }
       save()
       return {}
@@ -755,6 +764,26 @@ function serve(dir, { open = true } = {}) {
       save()
       broadcast('answer', { id: item.id, answer: item.answer, turns: item.turns ?? [] })
       return {}
+    },
+    // The user asked the chat to act on the page: all of it is applied, or nothing if one name is wrong
+    'POST /session/act': (query, body) => {
+      const ids = new Set(actable().map((item) => item.id))
+      const known = { viewed: hashes, unviewed: hashes, keep: ids, dismiss: ids, undecide: ids }
+      const problems = Object.keys(body).length ? [] : [`nothing to do: give at least one of ${Object.keys(known).join(', ')}`]
+      for (const [name, list] of Object.entries(body)) {
+        if (!Object.hasOwn(known, name)) problems.push(`"${name}" is not an action: ${Object.keys(known).join(', ')}`)
+        else if (!Array.isArray(list)) problems.push(`${name} must be a list`)
+        else for (const one of list) if (!known[name].has(one)) problems.push(`${name}: "${one}" is not in the page`)
+      }
+      if (problems.length) throw refuse(problems)
+      for (const file of body.viewed ?? []) state.viewed[file] = hashes.get(file)
+      for (const file of body.unviewed ?? []) delete state.viewed[file]
+      for (const id of body.keep ?? []) state.findings[id] = 'keep'
+      for (const id of body.dismiss ?? []) state.findings[id] = 'dismiss'
+      for (const id of body.undecide ?? []) delete state.findings[id]
+      save()
+      broadcast('acted', { viewed: state.viewed, findings: state.findings })
+      return Object.fromEntries(Object.entries(body).map(([name, list]) => [name, list.length]))
     },
     // A check discussed with the user: the session verified what they said and revises the verdict
     'POST /session/check': (query, body) => {
@@ -908,7 +937,7 @@ function serve(dir, { open = true } = {}) {
       watch()
       return res.on('close', () => pages.delete(res))
     }
-    const assets = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/diff.js': ['diff.js', 'text/javascript'], '/i18n.js': ['i18n.js', 'text/javascript'], '/app.css': ['app.css', 'text/css'], '/hljs.min.js': ['hljs.min.js', 'text/javascript'] }
+    const assets = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/diff.js': ['diff.js', 'text/javascript'], '/i18n.js': ['i18n.js', 'text/javascript'], '/md.js': ['md.js', 'text/javascript'], '/app.css': ['app.css', 'text/css'], '/hljs.min.js': ['hljs.min.js', 'text/javascript'] }
     if (req.method === 'GET' && assets[url.pathname]) return send(200, fs.readFileSync(path.join(UI_DIR, assets[url.pathname][0]), 'utf8'), assets[url.pathname][1])
 
     const route = routes[`${req.method} ${url.pathname}`]
@@ -1065,7 +1094,9 @@ async function main([command, ...args]) {
     const todo = {
       remark: (event) => `remark ${event.id}: turn the whole discussion (history) into one remark for the PR author, see 'The remark' in SKILL.md, then: ${self} remark ${dir} ${event.id}  (remark on stdin)`,
       question: (event) =>
-        event.anchor?.check != null
+        event.anchor?.type === 'chat'
+          ? `question ${event.id}${event.history ? ' (follow-up, see history)' : ''} from the chat about the whole review. If it asks to act on the page (\`page\` lists its files and findings), first: ${self} act ${dir}  ({"viewed":[paths],"unviewed":[paths],"keep":[finding ids],"dismiss":[ids],"undecide":[ids]} as JSON on stdin, only the keys you need), see 'The chat' in SKILL.md. Then always answer, saying what you did: ${self} answer ${dir} ${event.id}  (answer on stdin)`
+          : event.anchor?.check != null
           ? `question ${event.id}${event.history ? ' (follow-up, see history)' : ''} about a behaviour check (excerpt: its claim and proof): verify in the whole code base what the user says, see 'question' in SKILL.md. If the verdict or the proof changes, first: ${self} recheck ${dir} ${event.id}  ({"verdict","proof","refs"} as JSON on stdin). Then answer: ${self} answer ${dir} ${event.id}  (answer on stdin)`
           : `question ${event.id}${event.history ? ' (follow-up in a discussion, see history)' : ''}: answer from the code, with a concrete use case, then: ${self} answer ${dir} ${event.id}  (answer on stdin)`,
       review: (event) => `review: have ${event.pr ? `PR ${event.pr}` : `the changes of \`git diff ${event.mergeBase} ${event.headSha}\` (a local review, no PR: pass that range as the target)`} reviewed by ${event.commands?.length > 1 ? `each of the ${event.commands.length} commands ${event.commands.join(', ')}` : `the ${event.command} command`}, ${event.runner === 'session' ? `run by yourself in this session, not by a subagent, with ${event.effort} effort` : `run by ${event.commands?.length > 1 ? 'one subagent per command, all started together,' : 'a subagent'} with the ${event.model} model and ${event.effort} effort, not by yourself`}, without posting or fixing anything.${event.commands?.length > 1 ? ' Send the findings of all the commands in one call, each with `command`, the one that found it.' : ''} If you cannot honour these choices, send {"error":"…"} to findings.${event.known?.length ? ` ${event.known.length} finding(s) are already in the page (known): send only the new ones.` : ''} Challenge each finding against the existing code, then: ${self} findings ${dir}  (JSON on stdin, see SKILL.md "The code review")`,
@@ -1082,11 +1113,12 @@ async function main([command, ...args]) {
   }
   if (command === 'remark') return console.log(await call(dir, 'POST', '/session/remark', { id: args[1], text: stdin().trim() }))
   if (command === 'recheck') return console.log(await call(dir, 'POST', '/session/check', { id: args[1], ...JSON.parse(stdin()) }))
+  if (command === 'act') return console.log(await call(dir, 'POST', '/session/act', JSON.parse(stdin())))
   if (command === 'answer') return console.log(await call(dir, 'POST', '/session/answer', { id: args[1], text: stdin().trim() }))
   if (command === 'findings') return console.log(await call(dir, 'POST', '/session/findings', JSON.parse(stdin())))
   if (command === 'draft') return console.log(await call(dir, 'POST', '/session/draft', JSON.parse(stdin())))
   if (command === 'stop') return call(dir, 'POST', '/session/stop', {}).catch(() => {})
-  fail('Usage: server.mjs prepare [pr] | check <dir> | start <dir> [--no-open] | serve <dir> [--no-open] | wait <dir> [--timeout s] | answer <dir> <id> | recheck <dir> <id> | remark <dir> <id> | findings <dir> | draft <dir> | stop <dir> | update')
+  fail('Usage: server.mjs prepare [pr] | check <dir> | start <dir> [--no-open] | serve <dir> [--no-open] | wait <dir> [--timeout s] | answer <dir> <id> | act <dir> | recheck <dir> <id> | remark <dir> <id> | findings <dir> | draft <dir> | stop <dir> | update')
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2)).catch((err) => fail(err.message))

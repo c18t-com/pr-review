@@ -19,6 +19,7 @@
 | **Behaviour checked** | Each use case is split into claims. The agent follows each one through the whole code base, the data path and the other side of the API included, and says whether it is proven, not proven or contradicted, with the files and lines. What needs a look comes first. |
 | **A verdict you can challenge** | Discuss any check, proven or not: the agent verifies what you tell it in the code, then revises the verdict and its proof. |
 | **Answers on the line** | Ask a question on a line, a range of lines, a file or a whole group: the agent answers in the page, from the code, and you can follow up. A discussion or a check can become a review remark, written by the agent. |
+| **A chat that acts** | Ask about the whole review, or have the page handled for you: "mark all the index files as viewed", "dismiss the findings about tests". |
 | **The threads already there** | Review threads open on GitHub show on their lines, resolved and outdated ones marked. You reply from the page; the reply goes out with your review. |
 | **Findings you can trust** | Run a code review: each finding is checked against the existing code before you see it, with its proof. You keep or dismiss each one; those ruled out stay listed with the reason. A rerun only adds what is new. |
 | **Hot spots** | What looks fragile, checks not proven and findings kept, is gathered in one list. Settle each one by discussing it, turning it into a remark or setting it aside with a word; you can still publish with some left open. |

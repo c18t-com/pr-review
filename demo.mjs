@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 
 const here = (file) => fileURLToPath(new URL(file, import.meta.url))
 export function demoFiles() {
-  const copies = ['app.js', 'app.css', 'diff.js', 'i18n.js', 'hljs.min.js'].map((name) => [name, fs.readFileSync(here(`ui/${name}`), 'utf8')])
+  const copies = ['app.js', 'app.css', 'diff.js', 'i18n.js', 'md.js', 'hljs.min.js'].map((name) => [name, fs.readFileSync(here(`ui/${name}`), 'utf8')])
   // served from a folder, not from the root, and with the stand-in server loaded before the page
   const index = fs.readFileSync(here('ui/index.html'), 'utf8').replaceAll('href="/', 'href="').replaceAll('src="/', 'src="').replace('<script src="hljs.min.js">', '<script src="demo.js"></script>\n    <script src="hljs.min.js">')
   return [...copies, ['index.html', index]]

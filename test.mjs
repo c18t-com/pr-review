@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { splitPatch, loadPlan, resolveAnchor, reviewOptions, weekCounts, activity, newcomers } from './server.mjs'
 import { parseRows, pairRows, fileZones } from './ui/diff.js'
 import { messages } from './ui/i18n.js'
+import { md } from './ui/md.js'
 import fs from 'node:fs'
 import { demoFiles } from './demo.mjs'
 
@@ -154,6 +155,27 @@ test('activity keeps what says something, newcomers names who posted since', () 
   const after = activity(node([post('bob', 'r1', { state: 'APPROVED' }), post('me', 'r4', { state: 'COMMENTED' })], [post('dependabot', 'c1')], [{ path: 'a.go', line: 3, comments: { nodes: [post('eve', 't1'), { author: null, url: 't2' }] } }]))
   assert.deepEqual(newcomers(before, after, 'me').map((post) => post.url), ['t1', 't2', 'c1'])
   assert.deepEqual(newcomers(after, after, 'me'), [])
+})
+
+test('md renders what agents write, and nothing a stranger could inject', () => {
+  const flat = (text) => md(text).replace(/ class="md( table)?"/g, '').replace(/ target="_blank" rel="noreferrer"/g, '')
+  for (const [text, html] of [
+    ['one\ntwo\n\nthree', '<p>one<br>two</p><p>three</p>'],
+    ['## Title\ntext #5', '<h4>Title</h4><p>text #5</p>'],
+    ['**b** *i* _i_ ~~d~~ `**c**`', '<p><strong>b</strong> <em>i</em> <em>i</em> <del>d</del> <code>**c**</code></p>'],
+    ['snake_case_name, __init__, 2 * 3 * 4', '<p>snake_case_name, __init__, 2 * 3 * 4</p>'],
+    ['Files:\n- a\n  - b\n- c\n\nend', '<p>Files:</p><ul><li><p>a</p><ul><li><p>b</p></li></ul></li><li><p>c</p></li></ul><p>end</p>'],
+    ['1. a\n\n   ```js\n   x < 1\n   ```\n2. b', '<ol><li><p>a</p><pre><code>x &lt; 1</code></pre></li><li><p>b</p></li></ol>'],
+    ['- [x] done\n- [ ] todo', '<ul><li><p>☑ done</p></li><li><p>☐ todo</p></li></ul>'],
+    ['| a | b |\n|---|--:|\n| `x` | 1 |', '<div><table><thead><tr><th>a</th><th style="text-align:right">b</th></tr></thead><tbody><tr><td><code>x</code></td><td style="text-align:right">1</td></tr></tbody></table></div>'],
+    ['> quoted\n> **b**', '<blockquote><p>quoted<br><strong>b</strong></p></blockquote>'],
+    ['```\nleft open', '<pre><code>left open</code></pre>'],
+    ['[doc](https://a.b/c_d_e) and https://a.b/x_y_z.', '<p><a href="https://a.b/c_d_e">doc</a> and <a href="https://a.b/x_y_z">https://a.b/x_y_z</a>.</p>'],
+    ['[here](src/a.js)', '<p><span title="src/a.js">here</span></p>'],
+    ['[x](javascript:alert) <img src=x onerror=y>', '<p><span title="javascript:alert">x</span> &lt;img src=x onerror=y&gt;</p>'],
+    ['[x](https://a.b/"onclick="y)', '<p><a href="https://a.b/&quot;onclick=&quot;y">x</a></p>'],
+  ]) assert.equal(flat(text), html)
+  assert.ok(md('>'.repeat(50000)).length) // no stack overflow
 })
 
 test('the demo on the landing page serves the current page', () => {
@@ -423,6 +445,22 @@ test('a local review goes from the plan to a Markdown file, with no PR and no Gi
       // a line takes several findings, only the same text twice is a duplicate
       const found = (text) => ({ path: 'a.txt', line: 2, body: text, proof: 'p', verdict: 'justified' })
       assert.deepEqual(JSON.parse(srv('findings', dir, { input: JSON.stringify({ findings: [found('one'), found('other'), found('one')] }) })), { added: 2, duplicates: 1, justified: 2, unjustified: 1 })
+      // the chat: the session gets the state of the page, acts on it, and a wrong name changes nothing
+      await ask('/api/items', { id: 'c1', kind: 'question', anchor: { type: 'chat' }, text: 'mark a.txt as viewed' })
+      const chat = await wait()
+      const { files: listed, findings: known } = JSON.parse(chat.split('\n')[0])[0].page
+      assert.deepEqual(listed, [{ path: 'a.txt', group: 'A', viewed: false }])
+      assert.deepEqual(known.map((item) => [item.body, item.decision]), [['one', null], ['other', null]])
+      assert.match(chat, / act .*"viewed"/)
+      assert.throws(() => srv('act', dir, { input: '{"viewed":["a.txt","nope.txt"]}' }), /nope\.txt/)
+      assert.throws(() => srv('act', dir, { input: '{"publish":[]}' }), /not an action/)
+      assert.deepEqual((await ask('/api/review')).state.viewed, {})
+      assert.deepEqual(JSON.parse(srv('act', dir, { input: JSON.stringify({ viewed: ['a.txt'], keep: [known[0].id], dismiss: [known[1].id] }) })), { viewed: 1, keep: 1, dismiss: 1 })
+      const acted = (await ask('/api/review')).state
+      assert.deepEqual([Object.keys(acted.viewed), acted.findings], [['a.txt'], { [known[0].id]: 'keep', [known[1].id]: 'dismiss' }])
+      srv('act', dir, { input: JSON.stringify({ unviewed: ['a.txt'], undecide: known.map((item) => item.id) }) })
+      const undone = (await ask('/api/review')).state
+      assert.deepEqual([undone.viewed, undone.findings], [{}, {}])
       // a remark on a line, then the draft
       await ask('/api/items', { id: 'r1', kind: 'remark', anchor: { type: 'line', path: 'a.txt', line: 2, side: 'RIGHT' }, text: 'why two?', excerpt: 'two' })
       await ask('/api/finish', {})

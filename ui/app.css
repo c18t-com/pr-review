@@ -2440,6 +2440,72 @@ h2 .num {
   min-height: 2.25rem;
 }
 
+/* The chat with the session, over the page and open until closed */
+#chat-btn {
+  width: 100%;
+  margin-bottom: 0.5rem;
+}
+#chat {
+  inset: auto 1rem 1rem auto;
+  width: 25rem;
+  max-width: calc(100vw - 2rem);
+  max-height: 70vh;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.625rem;
+  background: var(--raise);
+  color: var(--text);
+  box-shadow: 0 0.5rem 1.5rem oklch(0 0 0 / 0.18);
+}
+#chat:popover-open {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+#chat > .hint {
+  flex: none;
+}
+#chat-size {
+  position: absolute;
+  top: 0.1875rem;
+  left: 0.1875rem;
+  width: 1rem;
+  height: 1rem;
+  border: 0;
+  border-radius: 0.4375rem 0 0.25rem;
+  background: linear-gradient(135deg, transparent 35%, var(--muted) 35% 42%, transparent 42% 54%, var(--muted) 54% 61%, transparent 61%);
+  cursor: nwse-resize;
+  touch-action: none;
+}
+#chat-size:hover,
+#chat-size:active {
+  background-color: var(--line);
+}
+#chat > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#chat h2 {
+  font-size: 0.875rem;
+}
+#chat-box {
+  min-height: 0;
+  overflow-y: auto;
+}
+#chat-box > .follow {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+#chat-box > .item + * {
+  margin-top: 0.625rem;
+}
+/* an open discussion has its own field */
+#chat-box:has(> .item:not(.folded)) > .follow {
+  display: none;
+}
+
 /* Sidebar width handle */
 #resize {
   position: absolute;
@@ -2876,4 +2942,96 @@ h2 .num {
 .done-panel a.btn {
   color: var(--on-accent);
   text-decoration: none;
+}
+
+/* Markdown blocks, wherever md() writes: prose, cards, use cases, rows */
+:is(p, .md) + .md,
+.md + p {
+  margin-top: 0.625em;
+}
+h4.md,
+h5.md {
+  margin: 0;
+  font-size: 1.0625em;
+  font-weight: 600;
+  line-height: 1.35;
+}
+h5.md {
+  font-size: 1em;
+}
+ul.md,
+ol.md {
+  padding-left: 1.375em;
+  list-style: disc;
+}
+ol.md {
+  padding-left: 1.75em;
+  list-style: decimal;
+}
+li.md {
+  display: list-item;
+  padding: 0;
+  border: 0;
+}
+li.md::marker {
+  color: var(--muted);
+}
+li.md + li.md,
+li.md > .md {
+  margin-top: 0.25em;
+  border: 0;
+}
+blockquote.md {
+  margin: 0;
+  padding-left: 0.75em;
+  border-left: 2px solid var(--line);
+  color: var(--muted);
+}
+hr.md {
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+pre.md {
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--line);
+  border-radius: 0.375rem;
+  background: var(--panel);
+  overflow-x: auto;
+  overflow-wrap: normal;
+}
+pre.md code {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: 0.8125rem/1.5 var(--mono);
+}
+.md.table {
+  overflow-x: auto;
+}
+.md.table table {
+  border-collapse: collapse;
+  font-size: 0.9375em;
+}
+.md.table :is(th, td) {
+  padding: 0.25rem 0.625rem;
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: normal;
+}
+.md.table th {
+  background: var(--panel);
+}
+:is(.body, .prose, .ba, .orig) a:not(.btn) {
+  color: var(--accent);
+}
+/* a folded remark keeps to one line, like a folded question */
+.item.folded > .body > :not(:first-child),
+.item.folded > .body br {
+  display: none;
+}
+.item.folded > .body > p {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

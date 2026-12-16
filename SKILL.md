@@ -88,7 +88,7 @@ What it cannot verify, and what makes the quality of the plan:
 - **Anchor.** `match` is the exact text of a diff line, copied without the indentation or the `+`. The server derives the number from it: never count lines yourself. For a deleted line, add `"side": "LEFT"`. If the text appears several times, make it longer.
 - **No judgement outside the checks.** The plan explains, and the checks are its only verdict: on behaviour and on reversibility, with a proof. The other defects you notice (style, robustness, security) wait for the code review, which the user runs or not from the home screen.
 
-Text accepts `code`, `**bold**`, code blocks and paragraphs. No headings, lists or links.
+The page renders Markdown everywhere: `code`, bold, code blocks, lists, tables, quotes, links (http only). In the plan, keep to `code`, `**bold**`, code blocks and paragraphs: its fields are short. Raw HTML shows as text.
 
 ## The events
 
@@ -99,6 +99,16 @@ Text accepts `code`, `**bold**`, code blocks and paragraphs. No headings, lists 
 Answer from the code (`anchor` and `excerpt` say where), not from memory. When `excerpt` quotes a code review finding or a "To understand" explanation, the question is about that finding or that explanation: reread the code it points at before answering, and say so if the question calls them into doubt. Short and direct, with a concrete use case when the question is about how the code works. If the event carries `history`, it is a follow-up in a discussion: `text` is the new question, `history` the previous exchanges; answer in their continuity, without repeating them.
 
 When `anchor.check` is set, the user is discussing a behaviour check of the group `anchor.group`: `excerpt` holds its claim and its proof, and `text` what they add (a rule you could not know, a case you missed, a doubt about your proof). What they say is a lead, not a proof: verify it in the whole code base, as for any check. If the verdict or the proof changes, run `SRV recheck <dir> <id>` with `{"verdict": "…", "proof": "…", "refs": ["…"]}` on stdin (`claim` too if it must be reworded): the page updates the check. Then answer: what you verified, where, and whether the check changed. If the code says the opposite of what the user says, keep the verdict and show the lines.
+
+#### The chat
+
+When `anchor.type` is `chat`, the user writes from the chat of the page, about the whole review: a question, or something to do there. `page` gives the current state: `files` (`path`, `group`, `viewed`) and `findings` (`id`, `path`, `line`, `body`, `decision`). To act, run `SRV act <dir>` with only the keys you need on stdin:
+
+```json
+{ "viewed": ["src/index.ts"], "unviewed": [], "keep": ["<finding id>"], "dismiss": [], "undecide": [] }
+```
+
+The page updates at once; if one name is wrong, nothing is applied and the server quotes it. Pick the files and findings yourself from what the user describes ("all the index files", "the findings about tests"), and do only that: a file marked as viewed tells everyone the user has read it, so never mark one they did not ask for, and ask in your answer when the description is ambiguous. Publishing, the verdict and the draft stay in the user's hands, in the page. Anything outside the page (run a test, look something up) is a request like one typed in the session. Then always answer with `SRV answer`, saying what changed, with the names or the count.
 
 ### `remark`: The remark
 
