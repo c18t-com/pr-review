@@ -1,4 +1,5 @@
 import { parseRows, pairRows, fileZones } from './diff.js'
+import { esc, inline, md } from './md.js'
 import { t, plural, lang, messages } from './i18n.js'
 
 const $ = (sel, el = document) => el.querySelector(sel)
@@ -8,23 +9,6 @@ const h = (html) => {
   tpl.innerHTML = html.trim()
   return tpl.content.firstElementChild
 }
-const esc = (text) => String(text ?? '').replace(/[&<>"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char])
-const inline = (text) =>
-  esc(text)
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
-    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/\n/g, '<br>')
-// Minimal Markdown: code blocks, inline code, bold, paragraphs. Everything else shows as is.
-const md = (src) =>
-  String(src ?? '')
-    .split(/```[^\n]*\n([\s\S]*?)```/)
-    .map((part, index) =>
-      index % 2
-        ? `<pre><code>${esc(part)}</code></pre>`
-        : part.trim().split(/\n{2,}/).filter(Boolean).map((para) => `<p>${inline(para)}</p>`).join(''),
-    )
-    .join('')
-
 const icon = (shape) =>
   `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${shape}</svg>`
 const I = {
@@ -170,7 +154,7 @@ function renderFab() {
   $('#fab-btn').innerHTML = `<span>${t('fab.label')}</span><span class="gc">${todo ? plural('fab.todo', todo) : I.check}</span>`
   const top = $('#fab-list').scrollTop
   $('#fab-list').innerHTML = `<ul>${list
-    .map((item) => `<li><button type="button" data-id="${esc(item.id)}" ${item.id === S.lastFinding ? 'aria-current="true"' : ''}><span class="where">${esc(split2(item.path)[1])}${item.line ? ` · L${esc(item.line)}` : ''}</span><span class="what">${inline(item.body)}</span>${statePill(item.id)}</button></li>`)
+    .map((item) => `<li><button type="button" data-id="${esc(item.id)}" ${item.id === S.lastFinding ? 'aria-current="true"' : ''}><span class="where">${esc(split2(item.path)[1])}${item.line ? ` · L${esc(item.line)}` : ''}</span><span class="what">${inline(item.body).replace(/<\/?a\b[^>]*>/g, '')}</span>${statePill(item.id)}</button></li>`)
     .join('')}</ul>`
   $('#fab-list').scrollTop = top
 }
@@ -1600,8 +1584,12 @@ function findingCard(finding) {
     <div class="acts">${acts}<button class="btn" type="button" data-act="ask-finding">${t('ask')}</button></div></article>`)
 }
 
+const followForm = (placeholder, label, more = '') =>
+  `<form class="follow"><textarea name="text" rows="1" placeholder="${placeholder}" aria-label="${label}"></textarea><div class="acts"><button class="btn tonal" type="submit">${t('send')}</button>${more}</div></form>`
+
 function itemCard(item) {
   const question = item.kind === 'question'
+  const chat = item.anchor.type === 'chat'
   const said = (text) => (text != null ? `<div class="answer"><p class="by"><b>Claude</b></p><div class="body">${md(text)}</div></div>` : `<div class="answer wait" role="status"><i class="sk"></i><span>${S.session === 'listening' || S.session === 'busy' ? t('answer.reading') : t('answer.waiting')}</span></div>`)
   const turns = item.turns ?? []
   const waiting = item.answer == null || turns.some((turn) => turn.a == null)
@@ -1611,14 +1599,14 @@ function itemCard(item) {
     : `${said(item.answer)}${turns.map((turn) => `<div class="answer"><p class="by"><b class="me">${t('you')}</b></p><div class="body plain">${esc(turn.q)}</div></div>${said(turn.a)}`).join('')}${
         waiting
           ? ''
-          : `<form class="follow"><textarea name="text" rows="1" placeholder="${t('follow.placeholder')}" aria-label="${t('follow.label')}"></textarea><div class="acts"><button class="btn tonal" type="submit">${t('send')}</button><button class="btn" type="button" data-act="to-remark" ${item.remarkPending ? 'disabled' : ''}>${t(item.remarkPending ? 'follow.remarkPending' : 'follow.toRemark')}</button></div></form>`
+          : followForm(t('follow.placeholder'), t('follow.label'), chat ? '' : `<button class="btn" type="button" data-act="to-remark" ${item.remarkPending ? 'disabled' : ''}>${t(item.remarkPending ? 'follow.remarkPending' : 'follow.toRemark')}</button>`)
       }`
   const folded = foldedIds().has(item.id)
   const replies = question ? 1 + turns.length * 2 : 0
   return h(`<article class="card item ${folded ? 'folded' : ''}" data-item="${esc(item.id)}">
     <header><button class="fold" type="button" data-act="fold-item" aria-expanded="${!folded}" aria-label="${t('item.fold')}">${I.chevron}</button><span class="tag">${question ? t('item.question') : t('item.remark')}</span><span class="where">${where(item.anchor)}</span>${replies ? `<span class="where count">${plural('item.messages', replies)}</span>` : ''}<span class="sp"></span>
       ${question ? '' : `<button class="link" type="button" data-act="edit">${t('edit')}</button>`}<button class="link" type="button" data-act="delete">${t('delete')}</button></header>
-    <div class="body plain">${esc(item.text)}</div>${answer}</article>`)
+    ${question ? `<div class="body plain">${esc(item.text)}</div>` : `<div class="body">${md(item.text)}</div>`}${answer}</article>`)
 }
 
 // The discussion container under a line; with no visible line, the file area.
@@ -1664,7 +1652,16 @@ function mountGeneral() {
     }
 }
 
+// Discussions with the session about the whole review, where it can also be asked to act on the page.
+// The last field starts a new one: the style sheet shows it once the others are folded.
+function renderChat() {
+  const box = $('#chat-box')
+  box.replaceChildren(...S.data.state.items.filter((entry) => entry.anchor.type === 'chat').map(itemCard), h(followForm(t('chat.placeholder'), t('chat.title'))))
+  box.scrollTop = box.scrollHeight
+}
+
 function refresh(anchor) {
+  if (anchor.type === 'chat') return renderChat()
   if (anchor.type === 'general') return mountGeneral()
   const card = cardOf(anchor.path)
   if (card) placeInline(card)
@@ -2006,27 +2003,46 @@ const acts = {
   fix: (el) => publish(el, true),
 }
 
-main.addEventListener('click', (event) => {
+const chat = $('#chat')
+const onAct = (event) => {
   const el = event.target.closest('[data-act]')
   if (el && acts[el.dataset.act]) acts[el.dataset.act](el, el.closest('.file'), el.dataset.act)
-})
-main.addEventListener('submit', async (event) => {
+}
+const onFollow = async (event) => {
   const form = event.target.closest('form.follow')
   if (!form) return
   event.preventDefault()
   const text = form.elements.text.value.trim()
   if (!text) return form.elements.text.focus()
-  const item = S.data.state.items.find((entry) => entry.id === form.closest('[data-item]').dataset.item)
+  const old = S.data.state.items.find((entry) => entry.id === form.closest('[data-item]')?.dataset.item)
+  // outside a discussion, it is the first message of the chat
+  const item = old ?? { id: crypto.randomUUID().slice(0, 8), kind: 'question', anchor: { type: 'chat' }, text, excerpt: '' }
+  const button = $('[type="submit"]', form)
+  button.disabled = true // sent once, even on a double click
   try {
-    await api('/api/items', { id: item.id, followup: text })
+    await api('/api/items', old ? { id: item.id, followup: text } : item)
   } catch (err) {
+    button.disabled = false
     return toast(t('error.send', { error: err.message }))
   }
-  ;(item.turns ??= []).push({ q: text })
+  if (old) (item.turns ??= []).push({ q: text })
+  else S.data.state.items.push(item)
   refresh(item.anchor)
-})
-main.addEventListener('keydown', (event) => {
+}
+const onFollowKey = (event) => {
   if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && event.target.closest('form.follow')) event.target.form.requestSubmit()
+}
+for (const root of [main, chat]) {
+  root.addEventListener('click', onAct)
+  root.addEventListener('submit', onFollow)
+  root.addEventListener('keydown', onFollowKey)
+}
+// It stays open while the page is used, to see what it changes there
+chat.addEventListener('toggle', (event) => event.newState === 'open' && $$('textarea', chat).find((area) => area.checkVisibility())?.focus())
+chat.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return
+  chat.hidePopover()
+  $('#chat-btn').focus()
 })
 main.addEventListener('change', (event) => {
   if (event.target.dataset.act === 'viewed') setViewed([event.target.closest('.file').dataset.path], event.target.checked)
@@ -2072,6 +2088,34 @@ new ResizeObserver(() => document.documentElement.style.setProperty('--top', `${
   handle.addEventListener('keydown', (event) => {
     const step = { ArrowLeft: -16, ArrowRight: 16 }[event.key]
     if (step) setSide($('#side').offsetWidth + step)
+  })
+}
+// Chat size: same gestures. It sits in the bottom right corner, so it grows from the top left one.
+{
+  const handle = $('#chat-size')
+  const setSize = (size) => {
+    if (!size) {
+      localStorage.removeItem('prr:chat')
+      return chat.removeAttribute('style')
+    }
+    const width = Math.round(Math.max(288, Math.min(size.width, innerWidth - 32)))
+    const height = Math.round(Math.max(224, Math.min(size.height, innerHeight - 32)))
+    chat.style.cssText = `width: ${width}px; height: ${height}px; max-height: calc(100vh - 2rem)`
+    localStorage.setItem('prr:chat', JSON.stringify({ width, height }))
+  }
+  if (localStorage.getItem('prr:chat')) setSize(JSON.parse(localStorage.getItem('prr:chat')))
+  handle.addEventListener('pointerdown', (event) => handle.setPointerCapture(event.pointerId))
+  handle.addEventListener('pointermove', (event) => {
+    if (!handle.hasPointerCapture(event.pointerId)) return
+    const { right, bottom } = chat.getBoundingClientRect()
+    setSize({ width: right - event.clientX, height: bottom - event.clientY })
+  })
+  handle.addEventListener('dblclick', () => setSize(null))
+  handle.addEventListener('keydown', (event) => {
+    const step = { ArrowLeft: [24, 0], ArrowRight: [-24, 0], ArrowUp: [0, 24], ArrowDown: [0, -24] }[event.key]
+    if (!step) return
+    event.preventDefault()
+    setSize({ width: chat.offsetWidth + step[0], height: chat.offsetHeight + step[1] })
   })
 }
 $('#fab-list').addEventListener('click', (event) => {
@@ -2216,7 +2260,7 @@ function showDraft(publishedUrl, recap) {
     <p class="prose">${t('draft.intro', { viewer: esc(S.data.viewer) })}</p>
     <fieldset><legend>${t('draft.verdict')}</legend><div class="seg" role="radiogroup">${Object.entries(verdicts)
       .map(([value, text]) => `<label><input type="radio" name="verdict" value="${value}" ${draft.verdict === value ? 'checked' : ''} /><span>${text}</span></label>`)
-      .join('')}</div>${draft.suggested ? `<p class="hint">${t('draft.suggested', { verdict: verdicts[draft.suggested.verdict] })} ${esc(draft.suggested.reason)}</p>` : ''}</fieldset>
+      .join('')}</div>${draft.suggested ? `<p class="hint">${t('draft.suggested', { verdict: verdicts[draft.suggested.verdict] })} ${inline(draft.suggested.reason)}</p>` : ''}</fieldset>
     <label class="fld"><span>${t('draft.body')}</span><textarea name="body" rows="4">${esc(draft.body)}</textarea></label>
     <h3>${draft.items.length ? plural('draft.comments', draft.items.length) : t('draft.noComments')}</h3>
     ${draft.items
@@ -2225,7 +2269,7 @@ function showDraft(publishedUrl, recap) {
         <header><span class="where">${esc(label(item.anchor))}</span><span class="sp"></span><label><input type="checkbox" class="keep" ${item.drop ? '' : 'checked'} /> ${t('draft.include')}</label></header>
         ${item.excerpt ? `<pre class="excerpt">${esc(item.excerpt)}</pre>` : ''}
         <textarea rows="3" aria-label="${t('draft.comment')}">${esc(item.body)}</textarea>
-        <p class="orig">${t('draft.original', { text: esc(item.original) })}</p>
+        <p class="orig">${t('draft.original', { text: inline(item.original) })}</p>
         ${item.duplicate ? `<p class="dup">${face(item.duplicate.author)}${t('draft.duplicate', { author: esc(item.duplicate.author) })} <a href="${esc(item.duplicate.url)}" target="_blank" rel="noreferrer">${t('activity.open')}</a><span class="sp"></span><button class="btn" type="button" data-act="drop-dup">${t('draft.skip')}</button></p>` : ''}</article>`,
       )
       .join('')}
@@ -2338,6 +2382,25 @@ function listen() {
     if (!item) return
     Object.assign(item, { answer, turns })
     refresh(item.anchor)
+    if (item.anchor.type === 'chat' && !chat.matches(':popover-open')) toast(t('chat.answered'), { action: t('view'), run: () => chat.showPopover() })
+  })
+  // The session did what the chat asked: files marked, findings decided
+  source.addEventListener('acted', (event) => {
+    Object.assign(S.data.state, JSON.parse(event.data))
+    if (S.view === 'home') showHome()
+    if (S.view === 'review') {
+      for (const card of $$('.file', main)) {
+        const on = viewed(card.dataset.path)
+        const box = $('[data-act="viewed"]', card)
+        if (box.checked !== on) {
+          box.checked = on
+          setOpen(card, !on && !S.data.groups[S.group].collapsed)
+        }
+        card.dataset.loaded ? placeInline(card) : updateCounts(card)
+      }
+      updateAllLabel()
+    }
+    updateProgress()
   })
   source.addEventListener('check', (event) => {
     const { group, at, check } = JSON.parse(event.data)
@@ -2411,6 +2474,7 @@ async function init() {
   localize()
   $('#help-btn').innerHTML = I.keys
   $('#quit').innerHTML = I.quit
+  $('#chat-btn').innerHTML = `${I.comment} ${t('chat.title')}`
   if (!/Mac|iPhone|iPad/.test(navigator.platform)) $$('#help kbd').forEach((key) => key.textContent === '⌘' && (key.textContent = 'Ctrl'))
   try {
     S.data = await api('/api/review')
@@ -2444,6 +2508,7 @@ async function init() {
   if (Object.keys(S.data.state.viewed).length) showGroup(Math.max(firstOpen, 0))
   else showHome()
   updateProgress()
+  renderChat()
   listen()
 }
 
