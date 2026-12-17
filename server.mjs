@@ -362,6 +362,9 @@ export function loadPlan(plan, files, patches = new Map()) {
           if (seen.has(file.path)) return errors.push(`${where}: "${file.path}" is already in another group`) && false
           seen.add(file.path)
           if (byPath.get(file.path).generated) return warnings.push(`"${file.path}" is generated: put in "Generated files" automatically`) && false
+          // shown above the diff, to read before the code: it must not be code itself
+          if (!text(file.note)) errors.push(`${where}: "${file.path}": note missing, say why the file changes and what the change is linked to`)
+          else if (file.note.includes('`')) errors.push(`${where}: "${file.path}": note contains code, say it in plain words`)
           return true
         }),
     }
