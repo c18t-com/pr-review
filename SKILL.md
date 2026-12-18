@@ -11,7 +11,7 @@ The server does everything that can be computed: diff, generated files, line num
 
 This is a review: you do not fix the code and you post nothing to GitHub, the page publishes when the user clicks. The one exception is the `fix` event: the user sends the comments to you to apply.
 
-`SRV` stands for `node <this skill's folder>/server.mjs`. It needs `node` 20.11 or later, `git`, and `gh` logged in. Commands run from a clone of the PR's repository, whose `origin` points to GitHub.
+`SRV` stands for `node <this skill's folder>/server.mjs`. It needs `node` 20.11 or later, `git`, and `gh` logged in. Commands run from a clone of the PR's repository, whose `origin` points to GitHub. Run them from the directory the session is in, and never `cd` elsewhere, not even into this skill's folder or the main checkout: `SRV` and `<dir>` are absolute paths, so nothing needs it. In a git worktree that directory is the worktree, and a session isolated in one is refused every command once it has left it.
 
 **Without a PR** (the user names a branch, or asks for their local or uncommitted changes): `SRV prepare --branch [name] [--base ref]` reviews a branch, here or only on `origin`, against its merge base with `--base` (default: `origin`'s default branch); with no name, the current branch. `SRV prepare --uncommitted` reviews what is not committed yet, untracked files included, against `HEAD`. Neither needs `gh` nor a PR. `prepare` then prints `"local": true`: there are no threads, nothing goes to GitHub, and the page saves the review as `<dir>/review.md`, whose path the `published` event carries. Everything else is the same; read "PR" below as "these changes".
 
