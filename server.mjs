@@ -312,6 +312,7 @@ const USE_CASE_FIELDS = ['situation', 'before', 'after']
 const CHECK_VERDICTS = ['proven', 'unproven', 'contradicted']
 const DIAGRAM_WHEN = ['before', 'after']
 const SUMMARY_MAX = 500
+const FLOWS_MAX = 4
 export function loadPlan(plan, files, patches = new Map()) {
   const byPath = new Map(files.map((file) => [file.path, file]))
   const seen = new Set()
@@ -370,14 +371,22 @@ export function loadPlan(plan, files, patches = new Map()) {
     }
   })
   if (!groups.length) errors.push('groups is empty')
-  // One diagram of the whole change, wider than a group's: it is the map the groups are read against
-  const overview = plan.overview
-  if (!overview || typeof overview !== 'object') errors.push('overview missing: one diagram of what the PR does from end to end, {"title", "actors", "steps"}, each step with the "group" (a group id) whose code does it')
-  else {
-    checkDiagrams({ diagrams: [overview] }, 'overview', 6, 14)
-    const ids = new Set(groups.map((group) => group.id))
-    for (const step of overview.steps ?? []) if (step.group != null && !ids.has(step.group)) errors.push(`overview: step "${step.label}": group "${step.group}" is not the id of a group (${[...ids].join(', ')})`)
-    if (!(overview.steps ?? []).some((step) => step.group != null)) errors.push('overview: no step names its "group": link the steps to the groups that implement them')
+  // The business flows the change touches, each one a diagram wider than a group's: the map the groups are read against
+  const overview = Array.isArray(plan.overview) ? plan.overview : plan.overview && typeof plan.overview === 'object' ? [plan.overview] : []
+  if (!overview.length) errors.push('overview missing: the business flows the PR changes, a list of {"title", "actors", "steps"}, each step with its "detail" and the "group" (a group id) whose code does it')
+  if (overview.length > FLOWS_MAX) errors.push(`overview has ${overview.length} flows, ${FLOWS_MAX} at most: keep the ones a person would tell apart`)
+  const ids = new Set(groups.map((group) => group.id))
+  for (const [at, flow] of overview.entries()) {
+    const where = `overview ${at + 1} (${text(flow?.title) || 'untitled'})`
+    if (overview.length > 1 && !text(flow?.title)) errors.push(`${where}: title missing, it tells the flows apart`)
+    checkDiagrams({ diagrams: [flow ?? {}] }, where, 6, 14)
+    for (const step of flow?.steps ?? []) {
+      if (step.group != null && !ids.has(step.group)) errors.push(`${where}: step "${step.label}": group "${step.group}" is not the id of a group (${[...ids].join(', ')})`)
+      // The arrows only name the steps: the business flow is in what each one means, told in plain words
+      if (!text(step.detail)) errors.push(`${where}: step "${step.label}": detail missing, say in one or two plain sentences what happens for the business at this step and under which rule`)
+      else if (step.detail.includes('`')) errors.push(`${where}: step "${step.label}": detail contains code, say it in business words`)
+    }
+    if (!(flow?.steps ?? []).some((step) => step.group != null)) errors.push(`${where}: no step names its "group": link the steps to the groups that implement them`)
   }
   const generated = files.filter((file) => file.generated)
   const missing = files.filter((file) => !file.generated && !seen.has(file.path))

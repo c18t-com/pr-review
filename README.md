@@ -14,7 +14,7 @@
 | --- | --- |
 | **A reading order** | Files come in logical groups (a rule, a flow, a fix), not in alphabetical order. Generated files are set aside on their own. |
 | **A map of the change** | The home screen shows the reading path: one square per file, by group and by area of the repository, larger when more lines change. |
-| **The whole change in one diagram** | An overview screen follows what the PR does from end to end; each step carries the number of the group whose code does it, one click away. |
+| **The whole change in one diagram** | An overview screen tells the business flows the PR changes, each from end to end: a diagram between the parties of the business, then each step in plain words, with the group whose code does it one click away. |
 | **Context before code** | Each group has an explanation, a concrete use case and an animated before/after diagram. |
 | **Explanations where you would stumble** | A lock, an implicit business rule, a call whose effect cannot be read on the spot: the agent explains it on the line, with a use case. These never go to GitHub. |
 | **Behaviour checked** | Each use case is split into claims. The agent follows each one through the whole code base, the data path and the other side of the API included, and says whether it is proven, not proven or contradicted, with the files and lines. What needs a look comes first. |

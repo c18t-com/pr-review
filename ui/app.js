@@ -198,7 +198,7 @@ function renderGroups() {
   renderFab()
   updateFinish()
   $('#groups').innerHTML = `<button type="button" class="g" data-g="home" ${S.view === 'home' ? 'aria-current="true"' : ''}><span class="gt">${t('nav.home')}</span></button>${
-    S.data.overview ? `<button type="button" class="g" data-g="overview" ${S.view === 'overview' ? 'aria-current="true"' : ''}><span class="gt">${t('nav.overview')}</span></button>` : ''
+    S.data.overview?.length ? `<button type="button" class="g" data-g="overview" ${S.view === 'overview' ? 'aria-current="true"' : ''}><span class="gt">${t('nav.overview')}</span></button>` : ''
   }<ol>${S.data.groups
     .map((group, index) => {
       const done = group.files.filter((file) => viewed(file.path)).length
@@ -1160,7 +1160,7 @@ const tint = (index) => {
 }
 const badge = (index) => `<b class="num" style="${tint(index)}">${index + 1}</b>`
 
-// The whole change in one diagram, then the groups it sends to: the map to come back to while reading
+// The business flows the change touches, each as a diagram then in words, and the groups they send to
 function showOverview() {
   remember({ view: 'overview' })
   S.view = 'overview'
@@ -1168,8 +1168,18 @@ function showOverview() {
   const { overview, groups } = S.data
   main.innerHTML = `<section class="home overview">
     <div class="home-head"><div><h2>${t('nav.overview')}</h2><div class="summary body">${md(S.data.summary ?? '')}</div></div></div>
-    ${diagramHtml({ ...overview, title: overview.title ?? t('overview.diagram') })}
-    <p class="hint">${t('overview.hint')}</p>
+    ${overview
+      .map(
+        (flow) => `${diagramHtml({ ...flow, title: flow.title ?? t('overview.diagram') })}
+    <ol class="flow">${flow.steps
+      .map((step) => {
+        const at = groups.findIndex((group) => group.id === step.group)
+        const who = step.to && step.to !== step.from ? `${esc(step.from)} → ${esc(step.to)}` : esc(step.from)
+        return `<li class="${step.fail ? 'fail' : step.ok ? 'ok' : ''}"><p class="where"><b>${esc(step.label)}</b> <span>${who}</span>${at < 0 ? '' : `<button class="link" type="button" data-act="open-group" data-g="${at}">${badge(at)} ${esc(groups[at].title)}</button>`}</p><div class="body">${md(step.detail)}</div></li>`
+      })
+      .join('')}</ol>`,
+      )
+      .join('')}
     <h3>${t('overview.groups')}</h3>
     <ul class="rows">${groups.map((group, index) => `<li><div><p class="where">${badge(index)} <b>${esc(group.title)}</b></p><div class="body">${md(group.intro.split(/\n{2,}/)[0])}</div></div><button class="btn" type="button" data-act="open-group" data-g="${index}">${t('view')} ${I.right}</button></li>`).join('')}</ul>
   </section>`
