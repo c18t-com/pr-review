@@ -318,12 +318,12 @@ export function loadPlan(plan, files, patches = new Map()) {
   const errors = []
   const warnings = []
   const text = (value) => (typeof value === 'string' ? value.trim() : '')
-  const checkDiagrams = (owner, where) => {
+  const checkDiagrams = (owner, where, maxActors = 4, maxSteps = 8) => {
     for (const diagram of owner.diagrams ?? []) {
       const actors = diagram.actors ?? []
       const steps = diagram.steps ?? []
-      if (actors.length < 2 || actors.length > 4) errors.push(`${where}: a diagram has ${actors.length} actor(s), it needs 2 to 4`)
-      if (steps.length < 1 || steps.length > 8) errors.push(`${where}: a diagram has ${steps.length} step(s), it needs 1 to 8`)
+      if (actors.length < 2 || actors.length > maxActors) errors.push(`${where}: a diagram has ${actors.length} actor(s), it needs 2 to ${maxActors}`)
+      if (steps.length < 1 || steps.length > maxSteps) errors.push(`${where}: a diagram has ${steps.length} step(s), it needs 1 to ${maxSteps}`)
       if (diagram.when != null && !DIAGRAM_WHEN.includes(diagram.when)) errors.push(`${where}: diagram "${diagram.title ?? ''}": when must be ${DIAGRAM_WHEN.join(' or ')}`)
       for (const step of steps) {
         if (!text(step.label)) errors.push(`${where}: a diagram step has no label`)
@@ -370,6 +370,15 @@ export function loadPlan(plan, files, patches = new Map()) {
     }
   })
   if (!groups.length) errors.push('groups is empty')
+  // One diagram of the whole change, wider than a group's: it is the map the groups are read against
+  const overview = plan.overview
+  if (!overview || typeof overview !== 'object') errors.push('overview missing: one diagram of what the PR does from end to end, {"title", "actors", "steps"}, each step with the "group" (a group id) whose code does it')
+  else {
+    checkDiagrams({ diagrams: [overview] }, 'overview', 6, 14)
+    const ids = new Set(groups.map((group) => group.id))
+    for (const step of overview.steps ?? []) if (step.group != null && !ids.has(step.group)) errors.push(`overview: step "${step.label}": group "${step.group}" is not the id of a group (${[...ids].join(', ')})`)
+    if (!(overview.steps ?? []).some((step) => step.group != null)) errors.push('overview: no step names its "group": link the steps to the groups that implement them')
+  }
   const generated = files.filter((file) => file.generated)
   const missing = files.filter((file) => !file.generated && !seen.has(file.path))
   if (missing.length) errors.push(`files without a group: ${missing.map((file) => file.path).join(', ')}`)
@@ -388,7 +397,7 @@ export function loadPlan(plan, files, patches = new Map()) {
   const summary = text(plan.summary)
   if (!summary) errors.push('summary missing: what the PR does, in two or three sentences')
   else if (summary.length > SUMMARY_MAX) errors.push(`summary is ${summary.length} characters, ${SUMMARY_MAX} at most`)
-  return { summary, groups: groups.filter((group) => group.files.length), explains, errors, warnings }
+  return { summary, overview, groups: groups.filter((group) => group.files.length), explains, errors, warnings }
 }
 
 const COMMENT_FORMAT = /^(praise|nitpick|suggestion|issue|todo|question|thought|chore|note)( \((blocking|non-blocking|if-minor)(, ?(blocking|non-blocking|if-minor))*\))?: \S/
@@ -517,6 +526,7 @@ function serve(dir, { open = true } = {}) {
     user: git(meta.repoDir, 'config', '--default', '', 'user.name').trim() || meta.viewer,
     files: meta.files,
     summary: plan.summary,
+    overview: plan.overview,
     groups: plan.groups,
     findings: justified(),
     review: state.review,
