@@ -197,7 +197,9 @@ function renderGroups() {
   renderReviewing()
   renderFab()
   updateFinish()
-  $('#groups').innerHTML = `<button type="button" class="g" data-g="home" ${S.view === 'home' ? 'aria-current="true"' : ''}><span class="gt">${t('nav.home')}</span></button><ol>${S.data.groups
+  $('#groups').innerHTML = `<button type="button" class="g" data-g="home" ${S.view === 'home' ? 'aria-current="true"' : ''}><span class="gt">${t('nav.home')}</span></button>${
+    S.data.overview ? `<button type="button" class="g" data-g="overview" ${S.view === 'overview' ? 'aria-current="true"' : ''}><span class="gt">${t('nav.overview')}</span></button>` : ''
+  }<ol>${S.data.groups
     .map((group, index) => {
       const done = group.files.filter((file) => viewed(file.path)).length
       const current = index === S.group && S.view === 'review'
@@ -1068,6 +1070,7 @@ addEventListener('popstate', ({ state }) => {
   if (!state || !S.data) return
   restoring = true
   if (state.view === 'review') showGroup(Math.min(state.group, S.data.groups.length - 1))
+  else if (state.view === 'overview') showOverview()
   else if (state.view === 'draft') finish()
   else showHome()
   restoring = false
@@ -1156,6 +1159,24 @@ const tint = (index) => {
   return `--c: light-dark(oklch(0.52 0.14 ${hue}), oklch(0.76 0.12 ${hue}))`
 }
 const badge = (index) => `<b class="num" style="${tint(index)}">${index + 1}</b>`
+
+// The whole change in one diagram, then the groups it sends to: the map to come back to while reading
+function showOverview() {
+  remember({ view: 'overview' })
+  S.view = 'overview'
+  lazy.disconnect()
+  const { overview, groups } = S.data
+  main.innerHTML = `<section class="home overview">
+    <div class="home-head"><div><h2>${t('nav.overview')}</h2><div class="summary body">${md(S.data.summary ?? '')}</div></div></div>
+    ${diagramHtml({ ...overview, title: overview.title ?? t('overview.diagram') })}
+    <p class="hint">${t('overview.hint')}</p>
+    <h3>${t('overview.groups')}</h3>
+    <ul class="rows">${groups.map((group, index) => `<li><div><p class="where">${badge(index)} <b>${esc(group.title)}</b></p><div class="body">${md(group.intro.split(/\n{2,}/)[0])}</div></div><button class="btn" type="button" data-act="open-group" data-g="${index}">${t('view')} ${I.right}</button></li>`).join('')}</ul>
+  </section>`
+  watchDiagrams(main)
+  renderGroups()
+  scrollTo(0, 0)
+}
 
 // ---------- Hot spots ----------
 
@@ -1529,6 +1550,12 @@ const DIAGRAM_WHEN = { before: 'was', after: 'now' } // the colours of the use c
 function diagramHtml(diagram) {
   const actors = diagram.actors ?? []
   const steps = diagram.steps ?? []
+  // In the overview a step carries the number of the group that does it, in a margin on the left: a click opens the group
+  const pad = steps.some((step) => step.group != null) ? 30 : 0
+  const mark = (step, y) => {
+    const at = S.data.groups.findIndex((group) => group.id === step.group)
+    return at < 0 ? '' : `<g class="gn" style="${tint(at)}" data-act="open-group" data-g="${at}"><title>${esc(S.data.groups[at].title)}</title><circle cx="-14" cy="${y}" r="10"/><text x="-14" y="${y + 4}">${at + 1}</text></g>`
+  }
   const col = 172
   const row = 38
   const x = (actor) => col * (Math.max(actors.indexOf(actor), 0) + 0.5)
@@ -1539,14 +1566,14 @@ function diagramHtml(diagram) {
       const y = 62 + index * row
       const cls = step.fail ? ' fail' : step.ok ? ' ok' : ''
       const from = x(step.from)
-      if (!step.to || step.to === step.from) return `<g class="st${cls}" style="--i:${index}"><circle cx="${from}" cy="${y}" r="4"/><text x="${from}" y="${y - 12}">${esc(step.label)}</text></g>`
+      if (!step.to || step.to === step.from) return `<g class="st${cls}" style="--i:${index}"><circle cx="${from}" cy="${y}" r="4"/><text x="${from}" y="${y - 12}">${esc(step.label)}</text>${mark(step, y)}</g>`
       const to = x(step.to)
       const dir = to > from ? 1 : -1
-      return `<g class="st${cls}" style="--i:${index}"><line pathLength="1" x1="${from}" y1="${y}" x2="${to - dir * 7}" y2="${y}"/><path class="hd" d="M${to} ${y}l${-dir * 9} -4.5v9z"/><text x="${(from + to) / 2}" y="${y - 8}">${esc(step.label)}</text></g>`
+      return `<g class="st${cls}" style="--i:${index}"><line pathLength="1" x1="${from}" y1="${y}" x2="${to - dir * 7}" y2="${y}"/><path class="hd" d="M${to} ${y}l${-dir * 9} -4.5v9z"/><text x="${(from + to) / 2}" y="${y - 8}">${esc(step.label)}</text>${mark(step, y)}</g>`
     })
     .join('')
   return `<figure class="dg"><figcaption><span>${DIAGRAM_WHEN[diagram.when] ? `<b class="${DIAGRAM_WHEN[diagram.when]}">${t(`usecase.${diagram.when}`)}</b> · ` : ''}${esc(diagram.title ?? t('diagram.title'))}</span><button class="link" type="button" data-act="replay">${t('diagram.replay')}</button></figcaption>
-    <svg viewBox="0 0 ${col * actors.length} ${height}" style="max-width:${col * actors.length}px" role="img" aria-label="${esc(spoken)}">
+    <svg viewBox="${-pad} 0 ${col * actors.length + pad} ${height}" style="max-width:${col * actors.length + pad}px" role="img" aria-label="${esc(spoken)}">
       ${actors.map((actor) => `<line class="life" x1="${x(actor)}" y1="30" x2="${x(actor)}" y2="${height - 6}"/><text class="actor" x="${x(actor)}" y="18">${esc(actor)}</text>`).join('')}
       ${body}</svg></figure>`
 }
@@ -2049,7 +2076,7 @@ main.addEventListener('change', (event) => {
 })
 $('#groups').addEventListener('click', (event) => {
   const button = event.target.closest('.g')
-  if (button) button.dataset.g === 'home' ? showHome() : showGroup(+button.dataset.g)
+  if (button) button.dataset.g === 'home' ? showHome() : button.dataset.g === 'overview' ? showOverview() : showGroup(+button.dataset.g)
 })
 $('#finish').addEventListener('click', () => finish())
 // Everything is already saved: leaving only stops the server, the skill resumes from here

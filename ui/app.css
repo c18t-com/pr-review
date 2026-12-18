@@ -2944,6 +2944,30 @@ h2 .num {
   text-decoration: none;
 }
 
+/* Overview: the diagram of the whole change, each step with the number of its group */
+.overview .dg {
+  margin-top: 1.25rem;
+}
+.overview > .hint {
+  margin-top: 0.5rem;
+}
+.dg .st .gn {
+  cursor: pointer;
+}
+.dg .st .gn circle {
+  fill: var(--c);
+}
+.dg .st .gn text {
+  fill: var(--raise);
+  stroke: none;
+  font: 600 0.75rem var(--mono);
+}
+.dg .st .gn:hover circle {
+  stroke: var(--c);
+  stroke-width: 3;
+  stroke-opacity: 0.35;
+}
+
 /* Markdown blocks, wherever md() writes: prose, cards, use cases, rows */
 :is(p, .md) + .md,
 .md + p {

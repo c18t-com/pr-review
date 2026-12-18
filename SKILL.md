@@ -36,6 +36,13 @@ Read the diff with `git diff <mergeBase> <headSha> -- <paths>`. Files marked `"g
 ```json
 {
   "summary": "What the PR does, in two or three sentences: the problem, what changes for the user or the system.",
+  "overview": { "title": "An order with a balance that is too low", "actors": ["Lea", "App", "API", "Payment provider"], "steps": [
+    { "from": "Lea", "to": "App", "label": "orders for €12" },
+    { "from": "App", "to": "API", "label": "creates the order", "group": "balance" },
+    { "from": "API", "to": "Payment provider", "label": "opens a €7 payment", "group": "balance" },
+    { "from": "Payment provider", "to": "API", "label": "payment confirmed", "group": "resume" },
+    { "from": "API", "to": "App", "label": "order confirmed", "ok": true, "group": "resume" }
+  ] },
   "groups": [
     {
       "id": "balance",
@@ -74,11 +81,12 @@ Read the diff with `git diff <mergeBase> <headSha> -- <paths>`. Files marked `"g
 }
 ```
 
-What `check` enforces (it verifies it, you do not have to remember it): every non-generated file in one group and only one; `title`, `intro`, a `useCase` with its `situation`, `before` and `after`, a diagram with `"when": "before"` and one with `"when": "after"` and at least one check per group, a `note` without code per file, each check with a `claim`, a `verdict`, a `proof` without file locations and its `refs`; 2 to 4 actors, 1 to 8 steps, labels of 30 characters at most; `body`, `useCase` and a line found for every explanation.
+What `check` enforces (it verifies it, you do not have to remember it): an `overview` with at least one step linked to a group; every non-generated file in one group and only one; `title`, `intro`, a `useCase` with its `situation`, `before` and `after`, a diagram with `"when": "before"` and one with `"when": "after"` and at least one check per group, a `note` without code per file, each check with a `claim`, a `verdict`, a `proof` without file locations and its `refs`; 2 to 4 actors, 1 to 8 steps, labels of 30 characters at most; `body`, `useCase` and a line found for every explanation.
 
 What it cannot verify, and what makes the quality of the plan:
 
 - **Groups.** A group is a unit of meaning (a rule, a user flow, a fix), not a folder. Reading order: what explains the rest first, each test with the code it proves.
+- **Overview.** One diagram of the whole PR, shown on its own screen: the map the user reads first and comes back to. It follows what the change does from end to end, after the PR, across all the groups: the same kind of actors as a group's diagrams, 2 to 6 of them, and 1 to 14 steps, labels of 30 characters at most. It is there for understanding, not for completeness: one path, the main one, in the order things happen, with the words of the use cases rather than function names. Each step that the PR adds or changes carries `"group"`, the `id` of the group whose code does it (give every group an `id`); a step the PR leaves as it was has none, and shows what the change plugs into. A group that no step names is a sign the path misses part of the PR: add its step, unless it is not part of the flow (settings, a refactoring).
 - **Intro.** What, why, where to start.
 - **File notes.** Shown above each file's diff, to be read before the code. In one to three short sentences, say why this file had to change (the problem, the need or the rule behind it) and what the change is linked to: the part of the use case it serves, the other change that needs it or that it needs, the ticket when the PR names one. Plain words only, for someone who does not read the code: no identifiers, no code, no line-by-line account of what the diff already shows. "Adds a parameter to the total" says what; "Discounts arrive with this PR, and the total the customer pays has to take them into account; the order screen passes the discount along" says why and what it is linked to. A test's note says which behaviour it protects and why that one matters. If nothing in the PR, its commits or the code says why, write that the reason is not stated rather than invent one.
 - **Use case.** A concrete situation in three fields, which the page lays out side by side. `situation`: who does what, with which values. `before`: what happened before the PR. `after`: what happens now. Each is a full sentence that stands alone, without a "Before:" or "After:" label: the page writes them. About the "before", only state what the diff shows. An explanation's `useCase` stays a single text.
