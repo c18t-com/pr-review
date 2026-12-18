@@ -74,7 +74,7 @@ test('pairRows puts deletions and additions side by side', () => {
 })
 
 const GROUP = { title: 'A', intro: 'i', useCase: { situation: 's', before: 'b', after: 'a' }, diagrams: [{ when: 'after', actors: ['X', 'Y'], steps: [{ from: 'X', to: 'Y', label: 'went' }] }, { when: 'before', actors: ['X', 'Y'], steps: [{ from: 'X', to: 'Y', label: 'go' }] }], checks: [{ claim: 'c', verdict: 'proven', proof: 'p', refs: ['a.go:1'] }] }
-const OVERVIEW = { actors: ['X', 'Y'], steps: [{ from: 'X', to: 'Y', label: 'went', group: 'g0' }] }
+const OVERVIEW = { actors: ['X', 'Y'], steps: [{ from: 'X', to: 'Y', label: 'went', detail: 'why', group: 'g0' }] }
 const noted = (...paths) => paths.map((path) => ({ path, note: 'why' }))
 
 test('loadPlan accepts a complete plan and files generated files on its own', () => {
@@ -95,9 +95,13 @@ test('loadPlan refuses an incomplete plan, whoever wrote it', () => {
   for (const part of ['summary missing', 'intro missing', 'useCase.situation missing', 'useCase.after missing', '1 actor(s)', '31 characters', 'actor "Z"', '"nope.go" is not in the PR', 'already in another group', 'files without a group: src/été.go, new name.txt, img.png', 'findings', 'explanation 1 (src/été.go): useCase missing', 'match "absent" not found', 'checks missing', '"gone.md": note missing', 'overview missing'])
     assert.ok(errors.some((line) => line.includes(part)), part)
   assert.ok(loadPlan({ summary: 's', overview: OVERVIEW, groups: [{ ...GROUP, files: [{ path: 'gone.md', note: 'calls `save`' }] }] }, files, patches).errors.some((line) => line.includes('note contains code')))
-  const lost = loadPlan({ summary: 's', overview: { actors: ['X'], steps: [{ from: 'X', label: 'a', group: 'nope' }] }, groups: [{ ...GROUP, files: noted('gone.md') }] }, files, patches).errors
-  for (const part of ['overview: a diagram has 1 actor(s), it needs 2 to 6', 'group "nope" is not the id of a group (g0)']) assert.ok(lost.some((line) => line.includes(part)), part)
-  assert.ok(loadPlan({ summary: 's', overview: { actors: ['X', 'Y'], steps: [{ from: 'X', to: 'Y', label: 'a' }] }, groups: [{ ...GROUP, files: noted('gone.md') }] }, files, patches).errors.some((line) => line.includes('no step names its "group"')))
+  const lost = loadPlan({ summary: 's', overview: { actors: ['X'], steps: [{ from: 'X', label: 'a', group: 'nope' }, { from: 'X', label: 'b', detail: 'calls `save`' }] }, groups: [{ ...GROUP, files: noted('gone.md') }] }, files, patches).errors
+  for (const part of ['overview 1 (untitled): a diagram has 1 actor(s), it needs 2 to 6', 'group "nope" is not the id of a group (g0)', 'step "a": detail missing', 'step "b": detail contains code']) assert.ok(lost.some((line) => line.includes(part)), part)
+  assert.ok(loadPlan({ summary: 's', overview: { actors: ['X', 'Y'], steps: [{ from: 'X', to: 'Y', label: 'a', detail: 'd' }] }, groups: [{ ...GROUP, files: noted('gone.md') }] }, files, patches).errors.some((line) => line.includes('no step names its "group"')))
+  const flows = (count) => loadPlan({ summary: 's', overview: Array.from({ length: count }, () => OVERVIEW), groups: [{ ...GROUP, files: noted('gone.md') }] }, files, patches)
+  assert.deepEqual(flows(2).errors.filter((line) => line.startsWith('overview')), ['overview 1 (untitled): title missing, it tells the flows apart', 'overview 2 (untitled): title missing, it tells the flows apart'])
+  assert.ok(flows(5).errors.includes('overview has 5 flows, 4 at most: keep the ones a person would tell apart'))
+  assert.equal(flows(1).overview.length, 1)
   const vague = loadPlan({ summary: 's', overview: OVERVIEW, groups: [{ ...GROUP, useCase: 'one text', checks: [{ claim: 'c', verdict: 'fine' }, { claim: 'c', verdict: 'proven', proof: 'see `a.go:12`', refs: [] }, { claim: 'c', verdict: 'unproven', proof: '`a` calls `b` then `c`', refs: [] }], files: ['gone.md'] }] }, files, patches).errors
   for (const part of ['useCase is now an object', 'check 1: proof missing', 'check 1: verdict must be proven, unproven, contradicted', 'check 1: refs must be a list', 'check 2: proof quotes a file', 'check 2: refs missing', 'check 3: proof has more than 2 code identifiers']) assert.ok(vague.some((line) => line.includes(part)), part)
 })

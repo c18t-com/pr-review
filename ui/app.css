@@ -2948,8 +2948,64 @@ h2 .num {
 .overview .dg {
   margin-top: 1.25rem;
 }
-.overview > .hint {
-  margin-top: 0.5rem;
+.overview .flow + .dg {
+  margin-top: 2rem;
+}
+/* The same steps told in words, numbered in the order the diagram plays them */
+.flow {
+  max-width: var(--prose);
+  margin-top: 1rem;
+  counter-reset: flow;
+}
+.flow li {
+  position: relative;
+  padding: 0 0 0.875rem 2rem;
+  counter-increment: flow;
+}
+.flow li::before {
+  content: counter(flow);
+  position: absolute;
+  left: 0;
+  top: 0.0625rem;
+  width: 1.375rem;
+  height: 1.375rem;
+  border: 1px solid var(--edge);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+  font: 600 0.75rem var(--mono);
+}
+/* the line that ties one step to the next */
+.flow li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 0.6875rem;
+  top: 1.5rem;
+  bottom: 0;
+  border-left: 1px solid var(--line);
+}
+.flow li.fail::before {
+  border-color: var(--del-ink);
+  color: var(--del-ink);
+}
+.flow li.ok::before {
+  border-color: var(--add-ink);
+  color: var(--add-ink);
+}
+.flow .where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.125rem 0.625rem;
+}
+.flow .where span {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.flow .where .link {
+  margin-left: auto;
+  font-size: 0.8125rem;
 }
 .dg .st .gn {
   cursor: pointer;
