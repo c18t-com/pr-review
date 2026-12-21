@@ -75,13 +75,14 @@ test('pairRows puts deletions and additions side by side', () => {
 
 const GROUP = { title: 'A', intro: 'i', useCase: { situation: 's', before: 'b', after: 'a' }, diagrams: [{ when: 'after', actors: ['X', 'Y'], steps: [{ from: 'X', to: 'Y', label: 'went' }] }, { when: 'before', actors: ['X', 'Y'], steps: [{ from: 'X', to: 'Y', label: 'go' }] }], checks: [{ claim: 'c', verdict: 'proven', proof: 'p', refs: ['a.go:1'] }] }
 const OVERVIEW = { actors: ['X', 'Y'], steps: [{ from: 'X', to: 'Y', label: 'went', detail: 'why', group: 'g0' }] }
+const MACHINE = { none: 'no state changes' }
 const noted = (...paths) => paths.map((path) => ({ path, note: 'why' }))
 
 test('loadPlan accepts a complete plan and files generated files on its own', () => {
   const files = splitPatch(PATCH)
   files[3].generated = true
   const patches = new Map(files.map((file) => [file.path, file.patch]))
-  const plan = loadPlan({ summary: 'What the PR does.', overview: OVERVIEW, groups: [{ ...GROUP, files: noted('src/été.go', 'new name.txt', 'gone.md') }], explains: [{ path: 'src/été.go', match: 'new one', body: 'b', useCase: 'u' }] }, files, patches)
+  const plan = loadPlan({ summary: 'What the PR does.', overview: OVERVIEW, machine: MACHINE, groups: [{ ...GROUP, files: noted('src/été.go', 'new name.txt', 'gone.md') }], explains: [{ path: 'src/été.go', match: 'new one', body: 'b', useCase: 'u' }] }, files, patches)
   assert.deepEqual(plan.errors, [])
   assert.deepEqual(plan.groups.map((group) => [group.id, group.collapsed, group.files.length]), [['g0', false, 3], ['generated', true, 1]])
   assert.equal(plan.explains[0].line, 11)
@@ -92,9 +93,9 @@ test('loadPlan refuses an incomplete plan, whoever wrote it', () => {
   const patches = new Map(files.map((file) => [file.path, file.patch]))
   const bad = { groups: [{ title: 'A', files: ['gone.md', 'nope.go', 'gone.md'], diagrams: [{ actors: ['X'], steps: [{ from: 'Z', label: 'x'.repeat(31) }] }] }], findings: [{}], explains: [{ path: 'src/été.go', match: 'absent', body: 'b' }] }
   const { errors } = loadPlan(bad, files, patches)
-  for (const part of ['summary missing', 'intro missing', 'useCase.situation missing', 'useCase.after missing', '1 actor(s)', '31 characters', 'actor "Z"', '"nope.go" is not in the PR', 'already in another group', 'files without a group: src/été.go, new name.txt, img.png', 'findings', 'explanation 1 (src/été.go): useCase missing', 'match "absent" not found', 'checks missing', '"gone.md": note missing', 'overview missing'])
+  for (const part of ['summary missing', 'intro missing', 'useCase.situation missing', 'useCase.after missing', '1 actor(s)', '31 characters', 'actor "Z"', '"nope.go" is not in the PR', 'already in another group', 'files without a group: src/été.go, new name.txt, img.png', 'findings', 'explanation 1 (src/été.go): useCase missing', 'match "absent" not found', 'checks missing', '"gone.md": note missing', 'overview missing', 'machine missing'])
     assert.ok(errors.some((line) => line.includes(part)), part)
-  assert.ok(loadPlan({ summary: 's', overview: OVERVIEW, groups: [{ ...GROUP, files: [{ path: 'gone.md', note: 'calls `save`' }] }] }, files, patches).errors.some((line) => line.includes('note contains code')))
+  assert.ok(loadPlan({ summary: 's', overview: OVERVIEW, machine: MACHINE, groups: [{ ...GROUP, files: [{ path: 'gone.md', note: 'calls `save`' }] }] }, files, patches).errors.some((line) => line.includes('note contains code')))
   const lost = loadPlan({ summary: 's', overview: { actors: ['X'], steps: [{ from: 'X', label: 'a', group: 'nope' }, { from: 'X', label: 'b', detail: 'calls `save`' }] }, groups: [{ ...GROUP, files: noted('gone.md') }] }, files, patches).errors
   for (const part of ['overview 1 (untitled): a diagram has 1 actor(s), it needs 2 to 6', 'group "nope" is not the id of a group (g0)', 'step "a": detail missing', 'step "b": detail contains code']) assert.ok(lost.some((line) => line.includes(part)), part)
   assert.ok(loadPlan({ summary: 's', overview: { actors: ['X', 'Y'], steps: [{ from: 'X', to: 'Y', label: 'a', detail: 'd' }] }, groups: [{ ...GROUP, files: noted('gone.md') }] }, files, patches).errors.some((line) => line.includes('no step names its "group"')))
@@ -102,7 +103,41 @@ test('loadPlan refuses an incomplete plan, whoever wrote it', () => {
   assert.deepEqual(flows(2).errors.filter((line) => line.startsWith('overview')), ['overview 1 (untitled): title missing, it tells the flows apart', 'overview 2 (untitled): title missing, it tells the flows apart'])
   assert.ok(flows(5).errors.includes('overview has 5 flows, 4 at most: keep the ones a person would tell apart'))
   assert.equal(flows(1).overview.length, 1)
-  const vague = loadPlan({ summary: 's', overview: OVERVIEW, groups: [{ ...GROUP, useCase: 'one text', checks: [{ claim: 'c', verdict: 'fine' }, { claim: 'c', verdict: 'proven', proof: 'see `a.go:12`', refs: [] }, { claim: 'c', verdict: 'unproven', proof: '`a` calls `b` then `c`', refs: [] }], files: ['gone.md'] }] }, files, patches).errors
+  const machine = (value) => loadPlan({ summary: 's', overview: OVERVIEW, machine: value, groups: [{ ...GROUP, files: noted('gone.md') }] }, files, patches).errors.filter((line) => line.startsWith('machine'))
+  const states = [{ name: 'A', detail: 'd' }, { name: 'B', detail: 'd', change: 'added' }]
+  assert.deepEqual(machine({ none: 'a display fix' }), [])
+  assert.deepEqual(machine({ of: 'The order', states, transitions: [{ from: 'A', to: 'B', label: 'paid', detail: 'd', group: 'g0' }] }), [])
+  assert.deepEqual(machine({ none: ' ' }), ['machine: none (why this change has no states) missing'])
+  assert.deepEqual(machine({ states: [{ name: 'A', detail: 'd' }], transitions: [{ from: 'A', to: 'Z', label: 'x', detail: 'calls `save`', group: 'nope', change: 'new' }] }), [
+    'machine: of missing, the business object whose states these are ("The order")',
+    'machine has 1 state(s), it needs 2 to 7',
+    'machine: transition "x": to "Z" is not the name of a state',
+    'machine: transition "x": detail (what triggers it and under which rule) contains code, say it in business words',
+    'machine: transition "x": change must be added, changed, removed',
+    'machine: transition "x": group "nope" is not the id of a group (g0)',
+  ])
+  assert.deepEqual(
+    machine({
+      of: 'O',
+      states: [{ name: 'Old', detail: 'd', change: 'removed' }, { name: 'B', detail: 'd' }, { name: 'C', detail: 'd' }],
+      transitions: [{ from: 'Old', to: 'B', label: 'x', detail: 'd' }, { from: 'B', to: 'B', label: 'y', detail: 'd' }, { from: 'B', to: 'B', label: 'y', detail: 'd' }],
+    }),
+    [
+      'machine: the first state, "Old", is removed: put first the state the object starts in after the PR',
+      'machine: state "C" is never reached: add the transition that leads to it, or drop the state',
+      'machine: transition "x": its from, "Old", is a removed state, so the transition is removed too: give it "change": "removed"',
+      'machine: transition "y" from "B" to "B" is given twice',
+    ],
+  )
+  assert.deepEqual(machine({ of: 'O', states: [states[0], { name: 'B', detail: 'd', change: 'changed' }], transitions: [{ from: 'A', to: 'B', label: 'x', detail: 'd', change: 'changed', before: 'it was manual' }] }), [
+    'machine: state "B": before (it is marked "changed": what this state meant before the PR) missing',
+  ])
+  const two = machine([{ of: 'One', states, transitions: [{ from: 'A', to: 'B', label: 'paid', detail: 'd' }] }, { of: 'Two', states, transitions: [] }])
+  assert.deepEqual(two, ['machine 2 (Two) has 0 transition(s), it needs 1 to 12', 'machine 2 (Two): state "B" is never reached: add the transition that leads to it, or drop the state'])
+  assert.ok(machine(Array.from({ length: 4 }, () => ({}))).includes('machine has 4 machines, 3 at most: keep the objects whose life the PR changes most'))
+  assert.deepEqual(machine([]), ['machine missing: the state machines of what the PR changes, a list of {"of", "states", "transitions"}, or {"none": "why this change has no states"}'])
+  assert.deepEqual(machine({ of: 'O', states: states.map(({ change, ...state }) => state), transitions: [{ from: 'A', to: 'B', label: 'x', detail: 'd' }] }), ['machine: nothing is marked as changed: give "change" (added, changed or removed) to what the PR touches, or {"none": "…"} if it changes no state'])
+  const vague = loadPlan({ summary: 's', overview: OVERVIEW, machine: MACHINE, groups: [{ ...GROUP, useCase: 'one text', checks: [{ claim: 'c', verdict: 'fine' }, { claim: 'c', verdict: 'proven', proof: 'see `a.go:12`', refs: [] }, { claim: 'c', verdict: 'unproven', proof: '`a` calls `b` then `c`', refs: [] }], files: ['gone.md'] }] }, files, patches).errors
   for (const part of ['useCase is now an object', 'check 1: proof missing', 'check 1: verdict must be proven, unproven, contradicted', 'check 1: refs must be a list', 'check 2: proof quotes a file', 'check 2: refs missing', 'check 3: proof has more than 2 code identifiers']) assert.ok(vague.some((line) => line.includes(part)), part)
 })
 
@@ -194,7 +229,7 @@ test('the demo on the landing page serves the current page', () => {
 
 test('loadPlan refuses a use case without a diagram of before and one of after, and puts before first', () => {
   const files = splitPatch(PATCH)
-  const plan = (diagrams) => loadPlan({ summary: 's', overview: OVERVIEW, groups: [{ ...GROUP, diagrams, files: noted(...files.map((file) => file.path)) }] }, files)
+  const plan = (diagrams) => loadPlan({ summary: 's', overview: OVERVIEW, machine: MACHINE, groups: [{ ...GROUP, diagrams, files: noted(...files.map((file) => file.path)) }] }, files)
   const [after, before] = GROUP.diagrams
   assert.deepEqual(plan([after]).errors, ['group 1 (A): no diagram with "when": "before", the use case needs one of what happens before the change'])
   assert.deepEqual(plan([before]).errors, ['group 1 (A): no diagram with "when": "after", the use case needs one of what happens after the change'])
@@ -210,7 +245,7 @@ test('resolveAnchor reports a text found on several lines, loadPlan refuses it',
   assert.deepEqual(resolveAnchor(patch, { match: 'return null' }), { line: 2, twins: 2 })
   assert.deepEqual(resolveAnchor(patch, { match: 'return null', line: 3 }), { line: 3 })
   const files = [{ path: 'a.go', status: 'modified' }]
-  const { errors, explains } = loadPlan({ summary: 's', overview: OVERVIEW, groups: [{ ...GROUP, files: noted('a.go') }], explains: [{ path: 'a.go', match: 'return null', body: 'b', useCase: 'u' }] }, files, new Map([['a.go', patch]]))
+  const { errors, explains } = loadPlan({ summary: 's', overview: OVERVIEW, machine: MACHINE, groups: [{ ...GROUP, files: noted('a.go') }], explains: [{ path: 'a.go', match: 'return null', body: 'b', useCase: 'u' }] }, files, new Map([['a.go', patch]]))
   assert.match(errors.join('\n'), /on 2 lines of the diff/)
   assert.deepEqual(explains, [])
 })
@@ -248,7 +283,7 @@ test('the server refuses what does not carry its key or its token, and survives 
   const headSha = git('rev-parse', 'HEAD').trim()
   const files = splitPatch(git('diff', mergeBase, headSha)).map(({ patch, ...file }) => file)
   writeFileSync(join(dir, 'meta.json'), JSON.stringify({ repo: 'o/r', repoDir: repo, pr: { id: 'PR_1', number: 1, title: 't', url: 'https://github.com/o/r/pull/1', author: 'bob' }, viewer: 'me', mergeBase, headSha, threads: [], reviews: [], comments: [], files }))
-  writeFileSync(join(dir, 'plan.json'), JSON.stringify({ summary: 's', overview: OVERVIEW, groups: [{ ...GROUP, files: noted('a.txt') }] }))
+  writeFileSync(join(dir, 'plan.json'), JSON.stringify({ summary: 's', overview: OVERVIEW, machine: MACHINE, groups: [{ ...GROUP, files: noted('a.txt') }] }))
   // a question a previous session received and never answered
   writeFileSync(join(dir, 'state.json'), JSON.stringify({ items: [{ id: 'q1', kind: 'question', anchor: { type: 'general' }, text: 'why?', excerpt: '' }, { id: 'q2', kind: 'question', anchor: { type: 'general' }, text: 'done?', excerpt: '', answer: 'yes' }] }))
   const child = spawn(process.execPath, [new URL('server.mjs', import.meta.url).pathname, 'serve', dir, '--no-open'], { stdio: 'ignore', env: { ...process.env, XDG_CONFIG_HOME: dir } })
@@ -415,7 +450,7 @@ test('a local review goes from the plan to a Markdown file, with no PR and no Gi
     write('a.txt', 'one\ntwo\n')
     const { dir, headSha, mergeBase } = JSON.parse(srv('prepare', '--uncommitted'))
     assert.ok(dir.startsWith(path.join(root, 'state')))
-    fs.writeFileSync(path.join(dir, 'plan.json'), JSON.stringify({ summary: 's', overview: OVERVIEW, groups: [{ ...GROUP, files: noted('a.txt') }] }))
+    fs.writeFileSync(path.join(dir, 'plan.json'), JSON.stringify({ summary: 's', overview: OVERVIEW, machine: MACHINE, groups: [{ ...GROUP, files: noted('a.txt') }] }))
     assert.match(srv('check', dir), /Plan valid/)
     assert.match(srv('start', dir, '--no-open'), /URL http:\/\/127\.0\.0\.1:\d+\/#/)
     const { port, token, url } = JSON.parse(fs.readFileSync(path.join(dir, 'server.json'), 'utf8'))
@@ -513,7 +548,7 @@ test('the review can end by sending its comments to the session to fix, which ge
   try {
     write('a.txt', 'one\ntwo\n')
     const { dir } = JSON.parse(srv('prepare', '--uncommitted'))
-    fs.writeFileSync(path.join(dir, 'plan.json'), JSON.stringify({ summary: 's', overview: OVERVIEW, groups: [{ ...GROUP, files: noted('a.txt') }] }))
+    fs.writeFileSync(path.join(dir, 'plan.json'), JSON.stringify({ summary: 's', overview: OVERVIEW, machine: MACHINE, groups: [{ ...GROUP, files: noted('a.txt') }] }))
     srv('check', dir)
     srv('start', dir, '--no-open')
     const { port, url } = JSON.parse(fs.readFileSync(path.join(dir, 'server.json'), 'utf8'))

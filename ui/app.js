@@ -1160,6 +1160,96 @@ const tint = (index) => {
 }
 const badge = (index) => `<b class="num" style="${tint(index)}">${index + 1}</b>`
 
+// State machine of the business object, after the PR: states in a column, transitions as arcs, going down on the
+// right and back up on the left, what the PR touches in colour. Then the same in words.
+function machineHtml() {
+  const { machine, groups } = S.data
+  if (!machine) return ''
+  if (machine.none) return `<h3>${t('machine.title')}</h3><p class="prose muted">${inline(machine.none)}</p>`
+  return `<h3>${t('machine.title')}</h3><p class="prose muted">${t('machine.hint')}</p>${[].concat(machine).map((one, index) => oneMachineHtml(one, groups, index)).join('')}`
+}
+// The machine can be walked: one state is the current one, only what leaves it can be followed. A removed
+// transition or state is drawn but leads nowhere, since it no longer exists.
+function walk(figure, now, took) {
+  const { states, transitions: moves } = [].concat(S.data.machine)[figure.dataset.machine]
+  const was = figure.dataset.mode === 'before'
+  const out = was ? 'added' : 'removed' // what does not exist on this side of the PR
+  const say = (item) => md((was && item.before) || item.detail)
+  now ??= states.findIndex((state) => state.change !== out)
+  const open = moves.map((move, index) => ({ move, index })).filter(({ move }) => move.from === states[now].name && move.change !== out)
+  figure.querySelectorAll('[data-mode]').forEach((button) => button.setAttribute('aria-pressed', button.dataset.mode === figure.dataset.mode))
+  figure.querySelectorAll('.sb').forEach((box, index) => box.classList.toggle('on', index === now))
+  figure.querySelectorAll('.mv').forEach((arc, index) => arc.classList.toggle('can', open.some((one) => one.index === index)))
+  figure.querySelector('.sim').innerHTML = `<p class="where">${t(was ? 'machine.nowBefore' : 'machine.now')} <b>${esc(states[now].name)}</b>${took == null ? '' : ` <span>${esc(t('machine.by', { label: moves[took].label }))}</span>`}</p>
+    <div class="body">${took == null ? '' : say(moves[took])}${say(states[now])}</div>
+    <p class="acts">${open.map(({ move, index }) => `<button class="btn" type="button" data-move="${index}">${esc(move.label)} ${I.right} ${esc(move.to)}</button>`).join('') || `<span class="muted">${t('machine.end')}</span>`}${took != null ? `<button class="link" type="button" data-restart>${t('machine.reset')}</button>` : ''}</p>`
+}
+main.addEventListener('click', (event) => {
+  const hit = event.target.closest('.sm [data-move], .sm [data-state], .sm [data-mode], .sm [data-restart]')
+  if (!hit || event.target.closest('[data-act]')) return
+  const figure = hit.closest('.sm')
+  const { states, transitions: moves } = [].concat(S.data.machine)[figure.dataset.machine]
+  const { move, state, mode } = hit.dataset
+  const pressed = hit.closest('.sim') // a button, redrawn by the walk
+  if (mode) figure.dataset.mode = mode
+  const out = figure.dataset.mode === 'before' ? 'added' : 'removed'
+  if (move != null && !hit.closest('.can, .sim')) return // not reachable from the current state
+  if (state != null && states[state].change === out) return // that state does not exist on this side
+  walk(figure, move != null ? states.findIndex((one) => one.name === moves[move].to) : state != null ? +state : undefined, move == null ? undefined : +move)
+  if (pressed) figure.querySelector('.sim button')?.focus()
+})
+function oneMachineHtml(machine, groups, which) {
+  const { states, transitions: moves } = machine
+  const row = 78
+  const wide = 190
+  const at = (name) => states.findIndex((state) => state.name === name)
+  const y = (index) => 32 + index * row
+  const groupOf = (move) => groups.findIndex((group) => group.id === move.group)
+  // a longer jump bulges further out, so arcs nest instead of crossing
+  const arcs = moves.map((move) => {
+    const [from, to] = [at(move.from), at(move.to)]
+    const side = to < from ? -1 : 1
+    const reach = 34 + 26 * Math.max(Math.abs(to - from) - 1, 0)
+    return { move, from, to, side, reach, mid: from === to ? y(from) : (y(from) + y(to)) / 2 }
+  })
+  // labels sit beside their arc; two that would touch are pushed apart
+  for (const side of [-1, 1]) {
+    let last = -Infinity
+    for (const arc of arcs.filter((one) => one.side === side).sort((one, two) => one.mid - two.mid)) last = arc.label = Math.max(arc.mid, last + 18)
+  }
+  // labels stand in a column past the widest arc of their side, each tied to its arc by a dotted line
+  const far = (side) => Math.max(0, ...arcs.filter((arc) => arc.side === side).map((arc) => arc.reach))
+  const pad = (side) => (far(side) ? far(side) + 50 + 7 * Math.max(...arcs.filter((arc) => arc.side === side).map((arc) => arc.move.label.length)) : 24)
+  const height = Math.max(y(states.length - 1) + 32, ...arcs.map((arc) => arc.label + 16))
+  const drawn = arcs
+    .map(({ move, from, to, side, reach, mid, label }) => {
+      const edge = (side * wide) / 2
+      const [top, bottom] = from === to ? [y(from) - 9, y(from) + 9] : [y(from) + (side > 0 ? 6 : -6), y(to) + (side > 0 ? -6 : 6)]
+      const group = groupOf(move)
+      const text = edge + side * (far(side) + 14)
+      return `<g class="mv ${move.change ?? ''}" data-move="${moves.indexOf(move)}"><path class="arc" d="M${edge} ${top}C${edge + side * reach * 1.35} ${top} ${edge + side * reach * 1.35} ${bottom} ${edge + side * 8} ${bottom}"/><path class="hd" d="M${edge} ${bottom}l${side * 9} -4.5v9z"/><path class="tie" d="M${edge + side * reach * 1.02} ${mid}L${text - side * 3} ${label}"/>
+        ${group < 0 ? '' : `<g class="gn" style="${tint(group)}" data-act="open-group" data-g="${group}"><title>${esc(groups[group].title)}</title><circle cx="${text + side * 9}" cy="${label}" r="9"/><text x="${text + side * 9}" y="${label + 4}">${group + 1}</text></g>`}
+        <text class="lb" x="${text + (group < 0 ? 0 : side * 23)}" y="${label + 4}" style="text-anchor:${side > 0 ? 'start' : 'end'}">${esc(move.label)}</text></g>`
+    })
+    .join('')
+  const boxes = states.map((state, index) => `<g class="sb ${state.change ?? ''}" data-state="${index}"><rect x="${-wide / 2}" y="${y(index) - 17}" width="${wide}" height="34" rx="17"/><text x="0" y="${y(index) + 4.5}">${esc(state.name)}</text></g>`).join('')
+  const spoken = moves.map((move) => t('machine.move', { from: move.from, to: move.to, label: move.label })).join('. ')
+  const pill = (change) => (change ? ` <span class="pill ${change}">${t(`machine.${change}`)}</span>` : '')
+  const left = pad(-1)
+  const changed = [...states, ...moves].filter((item) => item.change)
+  return `<figure class="dg sm" data-machine="${which}" data-mode="after"><figcaption><span>${esc(machine.of)}</span><span class="seg">${['before', 'after'].map((mode) => `<button type="button" data-mode="${mode}">${t(`machine.${mode}`)}</button>`).join('')}</span><span class="key">${['added', 'changed', 'removed'].map((change) => `<span class="${change}">${t(`machine.${change}`)}</span>`).join('')}</span></figcaption>
+      <svg viewBox="${-wide / 2 - left} 0 ${wide + left + pad(1)} ${height}" style="max-width:${wide + left + pad(1)}px" role="img" aria-label="${esc(spoken)}">
+        <circle class="start" cx="0" cy="6" r="4"/><path class="start" d="M0 10v5"/>${drawn}${boxes}</svg><div class="sim" aria-live="polite"></div></figure>
+    <h4 class="sub">${t('machine.changes')}</h4>
+    <ul class="rows">${changed
+      .map((item) => {
+        const group = item.group == null ? -1 : groups.findIndex((one) => one.id === item.group)
+        const body = item.change === 'changed' ? useCaseHtml({ situation: '', before: item.before, after: item.detail }) : `<div class="body">${md(item.detail)}</div>`
+        return `<li><div><p class="where"><b>${esc(item.name ?? item.label)}</b>${item.from ? ` <span>${esc(item.from)} → ${esc(item.to)}</span>` : ''}${pill(item.change)}</p>${body}</div>${group < 0 ? '' : `<button class="link" type="button" data-act="open-group" data-g="${group}">${badge(group)} ${esc(groups[group].title)}</button>`}</li>`
+      })
+      .join('')}</ul>`
+}
+
 // The business flows the change touches, each as a diagram then in words, and the groups they send to
 function showOverview() {
   remember({ view: 'overview' })
@@ -1180,9 +1270,14 @@ function showOverview() {
       .join('')}</ol>`,
       )
       .join('')}
-    <h3>${t('overview.groups')}</h3>
-    <ul class="rows">${groups.map((group, index) => `<li><div><p class="where">${badge(index)} <b>${esc(group.title)}</b></p><div class="body">${md(group.intro.split(/\n{2,}/)[0])}</div></div><button class="btn" type="button" data-act="open-group" data-g="${index}">${t('view')} ${I.right}</button></li>`).join('')}</ul>
+    ${machineHtml()}
+    <h3>${t('overview.behaviours')}</h3>
+    <p class="prose muted">${t('overview.behavioursHint')}</p>
+    <ul class="rows behaviours">${groups
+      .map((group, index) => `<li><div><p class="where">${badge(index)} <b>${esc(group.title)}</b></p>${group.useCase ? useCaseHtml(group.useCase) : `<div class="body">${md(group.intro)}</div>`}</div><button class="btn" type="button" data-act="open-group" data-g="${index}">${t('view')} ${I.right}</button></li>`)
+      .join('')}</ul>
   </section>`
+  main.querySelectorAll('.sm').forEach((figure) => walk(figure))
   watchDiagrams(main)
   renderGroups()
   scrollTo(0, 0)
@@ -1328,16 +1423,16 @@ function showHome() {
     <div class="home-head">
       <div><h2>${esc(pr.title)}</h2>
         <p class="facts"><span>${plural('files', files.length)}</span><span>${plural('groups', groups.length)}</span><span><b class="a">+${sum('add')}</b> <b class="d">−${sum('del')}</b></span><span>${esc(pr.author)}</span><span>${left ? t('home.left', { count: left }) : t('home.allViewed')}</span></p>
-        <div class="summary body">${md(S.data.summary ?? '')}</div></div>
+</div>
       <button class="btn primary" type="button" data-act="open-group" data-g="${firstOpen}">${Object.keys(S.data.state.viewed).length ? t('home.resume') : t('home.start')} ${I.right}</button>
     </div>
+    <h3>${t('home.path')}</h3>
+    ${matrixHtml()}
+    <p class="key"><span><i class="dot"></i>${t('legend.todo')}</span><span><i class="dot seen"></i>${t('viewed')}</span><span>${t('legend.hint')}</span></p>
     ${hotHtml()}
     ${activityHtml()}
     <h3>${t('review.title')}</h3>
     ${reviewHtml}
-    <h3>${t('home.path')}</h3>
-    ${matrixHtml()}
-    <p class="key"><span><i class="dot"></i>${t('legend.todo')}</span><span><i class="dot seen"></i>${t('viewed')}</span><span>${t('legend.hint')}</span></p>
   </section>`
   renderGroups()
   scrollTo(0, 0)
