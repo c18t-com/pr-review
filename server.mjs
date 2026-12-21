@@ -313,6 +313,10 @@ const CHECK_VERDICTS = ['proven', 'unproven', 'contradicted']
 const DIAGRAM_WHEN = ['before', 'after']
 const SUMMARY_MAX = 500
 const FLOWS_MAX = 4
+const STATES_MAX = 7
+const MACHINES_MAX = 3
+const MOVES_MAX = 12
+const CHANGES = ['added', 'changed', 'removed']
 export function loadPlan(plan, files, patches = new Map()) {
   const byPath = new Map(files.map((file) => [file.path, file]))
   const seen = new Set()
@@ -388,6 +392,60 @@ export function loadPlan(plan, files, patches = new Map()) {
     }
     if (!(flow?.steps ?? []).some((step) => step.group != null)) errors.push(`${where}: no step names its "group": link the steps to the groups that implement them`)
   }
+  // The life of the business object the change touches, after the PR. Not every change has one: the plan then
+  // says so in a sentence, so that leaving it out is never an oversight
+  const machine = plan.machine
+  const plain = (value, where, what) => {
+    if (!text(value)) errors.push(`${where}: ${what} missing`)
+    else if (value.includes('`')) errors.push(`${where}: ${what} contains code, say it in business words`)
+  }
+  const machines = Array.isArray(machine) ? machine : machine && typeof machine === 'object' && !('none' in machine) ? [machine] : []
+  if (!machine || typeof machine !== 'object' || (Array.isArray(machine) && !machine.length)) errors.push('machine missing: the state machines of what the PR changes, a list of {"of", "states", "transitions"}, or {"none": "why this change has no states"}')
+  else if (!Array.isArray(machine) && 'none' in machine) plain(machine.none, 'machine', 'none (why this change has no states)')
+  if (machines.length > MACHINES_MAX) errors.push(`machine has ${machines.length} machines, ${MACHINES_MAX} at most: keep the objects whose life the PR changes most`)
+  for (const [index, one] of machines.entries()) {
+    const machine = one ?? {}
+    const where = machines.length > 1 ? `machine ${index + 1} (${text(machine.of) || 'unnamed'})` : 'machine'
+    const states = Array.isArray(machine.states) ? machine.states : []
+    const moves = Array.isArray(machine.transitions) ? machine.transitions : []
+    const names = new Set(states.map((state) => text(state?.name)))
+    if (!text(machine.of)) errors.push(`${where}: of missing, the business object whose states these are ("The order")`)
+    if (states.length < 2 || states.length > STATES_MAX) errors.push(`${where} has ${states.length} state(s), it needs 2 to ${STATES_MAX}`)
+    if (names.size !== states.length) errors.push(`${where}: two states have the same name, or one has none`)
+    if (moves.length < 1 || moves.length > MOVES_MAX) errors.push(`${where} has ${moves.length} transition(s), it needs 1 to ${MOVES_MAX}`)
+    for (const state of states) {
+      const at = `${where}: state "${text(state?.name)}"`
+      if (text(state?.name).length > LABEL_MAX) errors.push(`${at}: name is ${state.name.length} characters, ${LABEL_MAX} at most`)
+      plain(state?.detail, at, 'detail (what this state means for the business)')
+      if (state?.change != null && !CHANGES.includes(state.change)) errors.push(`${at}: change must be ${CHANGES.join(', ')}`)
+      if (state?.change === 'changed') plain(state.before, at, 'before (it is marked "changed": what this state meant before the PR)')
+    }
+    for (const move of moves) {
+      const at = `${where}: transition "${text(move?.label)}"`
+      if (!text(move?.label)) errors.push(`${where}: a transition has no label`)
+      else if (move.label.length > LABEL_MAX) errors.push(`${at}: label is ${move.label.length} characters, ${LABEL_MAX} at most`)
+      for (const end of ['from', 'to']) if (!names.has(move?.[end])) errors.push(`${at}: ${end} "${move?.[end]}" is not the name of a state`)
+      plain(move?.detail, at, 'detail (what triggers it and under which rule)')
+      if (move?.change != null && !CHANGES.includes(move.change)) errors.push(`${at}: change must be ${CHANGES.join(', ')}`)
+      if (move?.change === 'changed') plain(move.before, at, 'before (it is marked "changed": what triggered it or what it did before the PR)')
+      if (move?.group != null && !ids.has(move.group)) errors.push(`${at}: group "${move.group}" is not the id of a group (${[...ids].join(', ')})`)
+    }
+    // What a careless plan gets wrong, said so that it can be fixed without knowing why the page needs it
+    const gone = new Set(states.filter((state) => state?.change === 'removed').map((state) => state.name))
+    if (gone.has(states[0]?.name)) errors.push(`${where}: the first state, "${states[0].name}", is removed: put first the state the object starts in after the PR`)
+    for (const state of states.slice(1)) {
+      if (names.has(state?.name) && !moves.some((move) => move?.to === state.name && move.from !== state.name)) errors.push(`${where}: state "${state.name}" is never reached: add the transition that leads to it, or drop the state`)
+    }
+    const seen = new Set()
+    for (const move of moves) {
+      const end = ['from', 'to'].find((side) => gone.has(move?.[side]))
+      if (end && move.change !== 'removed') errors.push(`${where}: transition "${text(move?.label)}": its ${end}, "${move[end]}", is a removed state, so the transition is removed too: give it "change": "removed"`)
+      const key = `${move?.from}\n${move?.to}\n${move?.label}`
+      if (seen.has(key)) errors.push(`${where}: transition "${text(move?.label)}" from "${move?.from}" to "${move?.to}" is given twice`)
+      seen.add(key)
+    }
+    if (![...states, ...moves].some((item) => item?.change)) errors.push(`${where}: nothing is marked as changed: give "change" (added, changed or removed) to what the PR touches, or {"none": "…"} if it changes no state`)
+  }
   const generated = files.filter((file) => file.generated)
   const missing = files.filter((file) => !file.generated && !seen.has(file.path))
   if (missing.length) errors.push(`files without a group: ${missing.map((file) => file.path).join(', ')}`)
@@ -406,7 +464,7 @@ export function loadPlan(plan, files, patches = new Map()) {
   const summary = text(plan.summary)
   if (!summary) errors.push('summary missing: what the PR does, in two or three sentences')
   else if (summary.length > SUMMARY_MAX) errors.push(`summary is ${summary.length} characters, ${SUMMARY_MAX} at most`)
-  return { summary, overview, groups: groups.filter((group) => group.files.length), explains, errors, warnings }
+  return { summary, overview, machine: machines.length ? machines : machine, groups: groups.filter((group) => group.files.length), explains, errors, warnings }
 }
 
 const COMMENT_FORMAT = /^(praise|nitpick|suggestion|issue|todo|question|thought|chore|note)( \((blocking|non-blocking|if-minor)(, ?(blocking|non-blocking|if-minor))*\))?: \S/
@@ -536,6 +594,7 @@ function serve(dir, { open = true } = {}) {
     files: meta.files,
     summary: plan.summary,
     overview: plan.overview,
+    machine: plan.machine,
     groups: plan.groups,
     findings: justified(),
     review: state.review,
